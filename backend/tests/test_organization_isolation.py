@@ -149,7 +149,7 @@ def test_labels_and_offers_cannot_reach_other_organization(db, b_product):
     request = LabelGenerationRequest(product_ids=[b_product.id])
     _assert_404(lambda: generate_labels(request, db, ADMIN_A))
     _assert_404(lambda: set_print_status(
-        ProductPrintStatusUpdate(product_ids=[b_product.id], printed=True), db, ADMIN_A
+        ProductPrintStatusUpdate(products=[{"id": b_product.id, "expected_label_version": b_product.label_version}], printed=True), db, ADMIN_A
     ))
     _assert_404(lambda: generate_offer_ticket(
         OfferTicketRequest(product_id=b_product.id, promo_text="2x1"), db, ADMIN_A

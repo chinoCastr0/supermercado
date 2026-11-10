@@ -1,12 +1,14 @@
 """Composición de FastAPI: rutas, CORS y disponibilidad del proceso.
 
-Importar este módulo ejecuta initialize_database; el arranque tiene efectos DDL.
+El lifespan valida el esquema sin DDL; importar este módulo no migra la base.
 Las rutas de negocio exigen una sesión de Clerk válida con organización activa
-y el permiso de cada endpoint (ver app.auth); `/` y
-`/health` quedan públicas para health checks. El health check no consulta
-PostgreSQL."""
+y el permiso de cada endpoint (ver app.auth). Los probes públicos distinguen
+proceso vivo (/health, /health/live) de conexión y revisión de PostgreSQL
+(/health/ready)."""
 
-import app.models  # Registra los modelos en Base.metadata antes de inicializar.
+from contextlib import asynccontextmanager
+
+import app.models  # Registra los modelos; no crea tablas.
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,17 +19,23 @@ from app.api.missing_products import router as missing_products_router
 from app.api.members import router as members_router
 from app.api.sales import router as sales_router
 from app.api.cash_closures import router as closures_router
+from app.api.orders import router as orders_router
 from app.auth import get_auth_context
 from app.config import get_allowed_origins
 from app.database import initialize_database
+from app.api.health import router as health_router
 
 
-initialize_database()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    yield
 
 
 app = FastAPI(
     title="Sistema Supermercado",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -55,6 +63,8 @@ app.include_router(missing_products_router, dependencies=_auth)
 app.include_router(members_router, dependencies=_auth)
 app.include_router(sales_router, dependencies=_auth)
 app.include_router(closures_router, dependencies=_auth)
+app.include_router(orders_router, dependencies=_auth)
+app.include_router(health_router)
 
 
 @app.get("/")
@@ -63,9 +73,3 @@ def root() -> dict[str, str]:
     return {
         "message": "API del supermercado funcionando",
     }
-
-
-@app.get("/health", include_in_schema=False)
-def health() -> dict[str, str]:
-    """Confirma que la API terminó de iniciar y está disponible."""
-    return {"status": "ok"}

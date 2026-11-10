@@ -1,5 +1,5 @@
 /** Solicitudes de tickets PDF transitorios con el mismo contrato binario que carteles. */
-import { API_URL, authFetch, readError } from "./products";
+import { API_URL, authFetch, readError } from "./http";
 
 export const offersApi = {
   async generateTicket(productId: number, promoText: string, copies: number) {

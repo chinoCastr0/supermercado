@@ -19,7 +19,7 @@ if (!clerkPublishableKey) {
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/service-worker.js").catch((error) => {
+    void navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" }).catch((error) => {
       console.error("No se pudo registrar el service worker:", error);
     });
   });

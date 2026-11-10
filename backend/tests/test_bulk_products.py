@@ -46,7 +46,7 @@ def test_bulk_price_single_product_can_go_down_and_keeps_exact_cents() -> None:
     with Session(engine) as db:
         product = _create(db, "BULK-ONE", "20.00")
         set_print_status(
-            ProductPrintStatusUpdate(product_ids=[product.id], printed=True),
+            ProductPrintStatusUpdate(products=[{"id": product.id, "expected_label_version": product.label_version}], printed=True),
             db,
             ADMIN_A,
         )

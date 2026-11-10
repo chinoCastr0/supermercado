@@ -38,8 +38,9 @@ def payload(**changes):
     result.update(changes)
     return result
 
-def amounts(value="0.00"):
-    return {"amounts": {"cash": [value, "0.00"], "transfers": ["0.00"], "posnet": ["0.00"], "orders": ["0.00"]}}
+def amounts(value="0.00", revision=0):
+    return {"amounts": {"cash": [value, "0.00"], "transfers": ["0.00"], "posnet": ["0.00"], "orders": ["0.00"]},
+            "expected_revision": revision}
 
 def test_admin_can_use_cash_without_new_clerk_permissions(api):
     from app.api.members import my_permissions
@@ -53,7 +54,7 @@ def test_admin_can_use_cash_without_new_clerk_permissions(api):
     assert client.get("/sales").status_code == 200
     path = "/cash-closures/" + sale.json()["date"]
     assert client.put(path, json=amounts("0.30")).status_code == 200
-    assert client.post(path + "/confirm").status_code == 200
+    assert client.post(path + "/confirm", json=amounts("0.30", 1)).status_code == 200
 
 @pytest.mark.parametrize("role", ["org:member", "org:encargado"])
 def test_other_roles_do_not_inherit_admin_cash_permissions(role):
@@ -101,8 +102,8 @@ def test_organization_isolation_and_scoped_idempotency(api):
     ("/sales", "post", payload()), ("/sales", "get", None),
     ("/cash-closures/2026-10-17", "get", None),
     ("/cash-closures/2026-10-17", "put", amounts()),
-    ("/cash-closures/2026-10-17/confirm", "post", None),
-    ("/cash-closures/2026-10-17/reopen", "post", None),
+    ("/cash-closures/2026-10-17/confirm", "post", amounts()),
+    ("/cash-closures/2026-10-17/reopen", "post", {"expected_revision": 1}),
 ])
 def test_permissions_403(api, path, method, body):
     client, _, identity = api
@@ -115,20 +116,22 @@ def test_closure_snapshot_lock_reopen_and_isolation(api):
     sale = client.post("/sales", json=payload()).json()
     path = "/cash-closures/" + sale["date"]
     assert client.put(path, json=amounts("0.20")).status_code == 200
-    confirmed = client.post(path + "/confirm").json()
+    confirmed = client.post(path + "/confirm", json=amounts("0.20", 1)).json()
     assert confirmed["difference"] == "-0.10"
     assert confirmed["sales_total"] == "0.30"
-    assert client.put(path, json=amounts("0.40")).status_code == 409
+    assert confirmed["revision"] == 2
+    assert client.put(path, json=amounts("0.40", 2)).status_code == 409
     client.post("/sales", json=payload())
     assert client.get(path).json()["sales_total"] == "0.30"
     identity["ctx"] = AuthContext("boss", "org_a", "org:encargado", permissions.ALL)
-    assert client.post(path + "/reopen").status_code == 403
+    assert client.post(path + "/reopen", json={"expected_revision": 2}).status_code == 403
     identity["ctx"] = AuthContext("admin", "org_a", "org:admin", permissions.ALL)
-    assert client.post(path + "/reopen").status_code == 200
-    assert client.put(path, json=amounts("0.80")).json()["difference"] == "0.20"
+    assert client.post(path + "/reopen", json={"expected_revision": 2}).status_code == 200
+    assert client.put(path, json=amounts("0.80", 3)).json()["difference"] == "0.20"
     identity["ctx"] = AuthContext("admin", "org_b", "org:admin", permissions.ALL)
     assert client.get(path).json()["total"] == "0.00"
-    assert client.post(path + "/confirm").status_code == 404
+    assert client.get(path).json()["revision"] == 0
+    assert client.post(path + "/reopen", json={"expected_revision": 1}).status_code == 404
 
 @pytest.mark.parametrize("bad", [0.1, "-1.00", "NaN", "1.001", "10000000000.00"])
 def test_invalid_money(api, bad):
@@ -161,7 +164,7 @@ def test_member_sells_but_cannot_read_history_or_close(api):
     path = "/cash-closures/" + sale.json()["date"]
     assert client.get(path).status_code == 403
     assert client.put(path, json=amounts()).status_code == 403
-    assert client.post(path + "/confirm").status_code == 403
+    assert client.post(path + "/confirm", json=amounts()).status_code == 403
 
 def test_local_encargado_sells_reads_and_closes(api):
     from app.auth import apply_local_role
@@ -175,5 +178,44 @@ def test_local_encargado_sells_reads_and_closes(api):
     assert client.get("/sales").status_code == 200
     path = "/cash-closures/" + sale.json()["date"]
     assert client.put(path, json=amounts("0.30")).status_code == 200
-    assert client.post(path + "/confirm").status_code == 200
-    assert client.post(path + "/reopen").status_code == 403
+    assert client.post(path + "/confirm", json=amounts("0.30", 1)).status_code == 200
+    assert client.post(path + "/reopen", json={"expected_revision": 2}).status_code == 403
+
+
+def test_closure_revisions_conflicts_and_atomic_confirm(api):
+    client, db, _ = api
+    path = "/cash-closures/2026-10-17"
+    assert client.put(path, json={"amounts": amounts()["amounts"]}).status_code == 422
+    assert client.post(path + "/confirm").status_code == 422
+    assert client.put(path, json=amounts("1.00")).json()["revision"] == 1
+    # Creación con una vista vieja (revision 0): no pisa el cierre existente.
+    stale_create = client.put(path, json=amounts("9.00", 0))
+    assert stale_create.status_code == 409
+    assert stale_create.json()["detail"]["current"]["amounts"]["cash"][0] == "1.00"
+    assert client.put(path, json=amounts("2.00", 1)).json()["revision"] == 2
+    # Confirmar con la revisión vista antes del cambio ajeno no congela nada.
+    stale_confirm = client.post(path + "/confirm", json=amounts("1.00", 1))
+    assert stale_confirm.status_code == 409
+    assert stale_confirm.json()["detail"]["current_revision"] == 2
+    assert client.get(path).json()["status"] == "draft"
+    # Confirmar envía y congela exactamente los importes revisados, aunque difieran del borrador guardado.
+    confirmed = client.post(path + "/confirm", json=amounts("3.00", 2)).json()
+    assert (confirmed["status"], confirmed["total"], confirmed["revision"]) == ("confirmed", "3.00", 3)
+    # Reintento tras perder la respuesta: misma foto, sin otra revisión.
+    retry = client.post(path + "/confirm", json=amounts("3.00", 2)).json()
+    assert retry["confirmed_at"] == confirmed["confirmed_at"] and retry["revision"] == 3
+    assert client.post(path + "/confirm", json=amounts("4.00", 2)).status_code == 409
+    assert client.post(path + "/reopen", json={"expected_revision": 2}).status_code == 409
+    assert client.post(path + "/reopen", json={"expected_revision": 3}).json()["revision"] == 4
+    assert client.post(path + "/reopen", json={"expected_revision": 3}).json()["revision"] == 4
+    assert client.post(path + "/reopen", json={"expected_revision": 4}).status_code == 409
+
+
+def test_confirm_without_previous_draft_is_single_operation(api):
+    client, _, _ = api
+    sale = client.post("/sales", json=payload()).json()
+    path = "/cash-closures/" + sale["date"]
+    confirmed = client.post(path + "/confirm", json=amounts("0.30", 0)).json()
+    assert (confirmed["status"], confirmed["revision"], confirmed["sales_total"]) == ("confirmed", 1, "0.30")
+    client.post("/sales", json=payload())
+    assert client.get(path).json()["sales_total"] == "0.30"

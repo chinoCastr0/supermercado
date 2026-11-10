@@ -1,9 +1,9 @@
 /**
- * Adaptador HTTP del inventario y carteles. Centraliza URLs, errores y descargas.
+ * Adaptador del inventario y carteles; transporte compartido en api/http.
  * Los tipos T son contratos estáticos; request no valida el JSON en ejecución.
- * listAll consume páginas sucesivas de 500 hasta completar los resultados.
+ * page pide una sola página ordenada en servidor con sus indicadores; nunca
+ * se descarga el catálogo completo.
  */
-import { getToken } from "@clerk/react";
 import type {
   BatchConfirmation,
   BulkDeleteResult,
@@ -11,68 +11,19 @@ import type {
   BulkPriceResult,
   BulkProductRevision,
   GeneratedLabels,
+  LabelRequest,
   LabelWarning,
   Product,
   ProductImportResult,
-  ProductListFilters,
+  ProductPage,
   ProductPayload,
+  ProductQuery,
 } from "../types/product";
-import { forbiddenMessage } from "../utils/permissions";
-import { buildProductListQuery } from "../utils/productSearch";
+import { buildProductPageQuery } from "../utils/productSearch";
 
-export const API_URL = (
-  import.meta.env.VITE_API_URL ?? "/api"
-).replace(/\/$/, "");
-
-/** Extrae el mensaje de un body FastAPI ya leído. */
-export function extractErrorMessage(data: unknown): string {
-  const detail = data && typeof data === "object" && "detail" in data ? data.detail : null;
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    const messages = detail.map((error: unknown) =>
-      error && typeof error === "object" && "msg" in error ? error.msg : null,
-    ).filter((message): message is string => typeof message === "string" && Boolean(message));
-    if (messages.length) return messages.join(" ");
-  }
-  if (detail && typeof detail === "object" && "message" in detail &&
-      typeof detail.message === "string" && detail.message) return detail.message;
-  return "No se pudo completar la operación.";
-}
-
-/** Mensaje legible de una respuesta fallida; los 403 explican el permiso faltante. */
-export async function readError(response: Response): Promise<string> {
-  let data: unknown = null;
-  try {
-    data = await response.json();
-  } catch {
-    // Cuerpo vacío o no JSON: se usa el mensaje genérico.
-  }
-  return response.status === 403
-    ? forbiddenMessage(data)
-    : extractErrorMessage(data);
-}
-
-/** fetch con el token de sesión de Clerk adjunto; usarlo en vez de fetch directo. */
-export async function authFetch(
-  input: string,
-  init?: RequestInit,
-): Promise<Response> {
-  // getToken() explota fuera de un browser con Clerk cargado (p. ej. en los
-  // tests de Node): sin sesión disponible, seguimos sin Authorization.
-  const token = await getToken().catch(() => null);
-  const headers = new Headers(init?.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(input, { ...init, headers });
-}
-
-/** Envía la petición y convierte respuestas no exitosas en Error; 204 no tiene JSON. */
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await authFetch(`${API_URL}${path}`, init);
-  if (!response.ok) throw new Error(await readError(response));
-  return response.status === 204
-    ? (undefined as T)
-    : (response.json() as Promise<T>);
-}
+import { API_URL, authFetch, readError, request } from "./http";
+// Compatibilidad para consumidores existentes; clientes nuevos importan http.
+export { API_URL, authFetch, extractErrorMessage, readError, request, HttpError } from "./http";
 
 export class BulkPriceConflictError extends Error {
   conflicts: BulkPriceConflict[];
@@ -84,18 +35,33 @@ export class BulkPriceConflictError extends Error {
   }
 }
 
-export const productsApi = {
-  /** Descarga secuencialmente todas las páginas que coinciden con los filtros. */
-  async listAll(filters: ProductListFilters): Promise<Product[]> {
-    const products: Product[] = [];
-    const limit = 500;
-    for (let skip = 0; ; skip += limit) {
-      const batch = await request<Product[]>(
-        `/products?${buildProductListQuery(filters, skip, limit)}`,
-      );
-      products.push(...batch);
-      if (batch.length < limit) return products;
+/** PDF y metadatos del lote; las advertencias viajan en encabezados. */
+async function readLabels(response: Response): Promise<GeneratedLabels> {
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename =
+    disposition.match(/filename="([^"]+)"/)?.[1] ?? "carteles-precios.pdf";
+  const warningsHeader = response.headers.get("X-Print-Warnings");
+  let warnings: LabelWarning[] = [];
+  if (warningsHeader) {
+    try {
+      warnings = JSON.parse(warningsHeader) as LabelWarning[];
+    } catch {
+      warnings = [];
     }
+  }
+  return {
+    blob: await response.blob(),
+    batchId: response.headers.get("X-Print-Batch-Id") ?? "",
+    productCount: Number(response.headers.get("X-Print-Product-Count") ?? 0),
+    filename,
+    warnings,
+  };
+}
+
+export const productsApi = {
+  /** Una página ordenada en servidor, con total e indicadores del filtro completo. */
+  page(query: ProductQuery): Promise<ProductPage> {
+    return request<ProductPage>(`/products/page?${buildProductPageQuery(query)}`);
   },
 
   /** Búsqueda acotada para elegir un producto de referencia; nunca recorre todo. */
@@ -189,34 +155,37 @@ export const productsApi = {
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
   },
 
-  /** Recupera PDF y metadatos del lote que luego podrá confirmarse. */
-  async generateLabels(productIds: number[]): Promise<GeneratedLabels> {
+  /**
+   * Genera el lote (snapshot durable) y descarga su PDF. Si el servidor guardó
+   * el lote pero falló el render (500 label_render_failed), reintenta una vez
+   * la descarga del mismo lote: nunca crea un segundo lote.
+   */
+  async generateLabels(selection: LabelRequest): Promise<GeneratedLabels> {
+    const body = selection.kind === "ids"
+      ? { product_ids: selection.productIds }
+      : {
+          selection: {
+            filter: { search: selection.filters.search.trim(), print_status: selection.filters.printStatus },
+            sort: selection.sort,
+            exclude_ids: selection.excludeIds,
+          },
+        };
     const response = await authFetch(`${API_URL}/labels/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_ids: productIds }),
+      body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(await readError(response));
-
-    const disposition = response.headers.get("Content-Disposition") ?? "";
-    const filename =
-      disposition.match(/filename="([^"]+)"/)?.[1] ?? "carteles-precios.pdf";
-    const warningsHeader = response.headers.get("X-Print-Warnings");
-    let warnings: LabelWarning[] = [];
-    if (warningsHeader) {
-      try {
-        warnings = JSON.parse(warningsHeader) as LabelWarning[];
-      } catch {
-        warnings = [];
-      }
+    if (response.ok) return readLabels(response);
+    type RenderFailure = { code?: string; batch_id?: string };
+    const detail = await response.clone().json()
+      .then((body: { detail?: RenderFailure }) => body.detail ?? null)
+      .catch(() => null);
+    if (response.status === 500 && detail?.code === "label_render_failed" && detail.batch_id) {
+      const retry = await authFetch(`${API_URL}/labels/batches/${detail.batch_id}/pdf`);
+      if (retry.ok) return readLabels(retry);
+      throw new Error(`El lote ${detail.batch_id} quedó guardado pero no se pudo descargar su PDF. ${await readError(retry)}`);
     }
-    return {
-      blob: await response.blob(),
-      batchId: response.headers.get("X-Print-Batch-Id") ?? "",
-      productCount: Number(response.headers.get("X-Print-Product-Count") ?? 0),
-      filename,
-      warnings,
-    };
+    throw new Error(await readError(response));
   },
 
   /** Confirma lo impreso usando el identificador persistente del lote. */
@@ -224,12 +193,12 @@ export const productsApi = {
     return request(`/labels/batches/${batchId}/confirm`, { method: "POST" });
   },
 
-  /** Cambia el estado manual sin enviar la versión que el operador vio. */
-  setPrintStatus(productIds: number[], printed: boolean) {
+  /** Congela las versiones observadas; el servidor valida toda la selección. */
+  setPrintStatus(products: Pick<Product, "id" | "label_version">[], printed: boolean) {
     return request<{ updated_count: number }>("/labels/status", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_ids: productIds, printed }),
+      body: JSON.stringify({ products: products.map(product => ({ id: product.id, expected_label_version: product.label_version })), printed }),
     });
   },
 };

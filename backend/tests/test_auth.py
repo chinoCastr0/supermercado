@@ -51,6 +51,16 @@ def test_protected_route_rejects_malformed_token():
         assert response.status_code == 401
 
 
+def test_production_auth_rejects_browser_harness_identity(monkeypatch):
+    # Neither a test environment flag nor the harness token enables a bypass.
+    monkeypatch.setenv("E2E_TEST_AUTH", "1")
+    with TestClient(_protected_app()) as client:
+        response = client.get("/protected", headers={
+            "Authorization": "Bearer e2e:org_e2e_example_a:admin",
+        })
+        assert response.status_code == 401
+
+
 def test_public_route_ignores_auth():
     app = FastAPI()
 

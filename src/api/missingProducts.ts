@@ -4,7 +4,7 @@
  * El backend valida las reglas de negocio; aquí solo se traduce el 409 de
  * "ya hay un faltante pendiente" a un error tipado con la anotación existente.
  */
-import { API_URL, authFetch, extractErrorMessage, readError, request } from "./products";
+import { API_URL, authFetch, extractErrorMessage, readError, request } from "./http";
 import type {
   MissingListFilters,
   MissingProduct,

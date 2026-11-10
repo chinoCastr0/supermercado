@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
-from app.schemas.sale import Amount
+from app.schemas.money import Amount
 
 class ClosureAmounts(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -12,7 +12,16 @@ class ClosureAmounts(BaseModel):
     orders: list[Amount] = Field(min_length=1, max_length=100)
 
 class ClosureWrite(BaseModel):
+    """Guardar o confirmar exactamente estos importes, si la revisión sigue vigente.
+
+    expected_revision=0 significa que el operador vio el cierre sin crear."""
+    model_config = ConfigDict(extra="forbid")
     amounts: ClosureAmounts
+    expected_revision: int = Field(ge=0)
+
+class ReopenWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=1)
 
 class ClosureResponse(BaseModel):
     date: date
@@ -22,3 +31,4 @@ class ClosureResponse(BaseModel):
     difference: Decimal
     status: str
     confirmed_at: datetime | None = None
+    revision: int

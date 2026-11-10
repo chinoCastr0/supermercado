@@ -1,0 +1,4652 @@
+{
+  "profiles": {
+    "missing_products_0001_legacy": {
+      "columns": {
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(500)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "quantity": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(120)"
+          }
+        ],
+        "resolved_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": "'pending'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(20)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "status"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            "status::text = 'pending'::text AND product_id IS NOT NULL"
+          ]
+        ],
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "status"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            "status::text = 'pending'::text AND product_id IS NOT NULL"
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "print_batch_items_0001_legacy": {
+      "columns": {
+        "batch_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "label_version": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "position": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "snapshot_barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "snapshot_name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "snapshot_price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "snapshot_weight": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(10, 2)"
+          }
+        ],
+        "snapshot_weight_unit": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "FOREIGN KEY (batch_id) REFERENCES print_batches(id) ON DELETE CASCADE",
+          "PRIMARY KEY (batch_id, product_id)"
+        ]
+      ],
+      "indexes": [
+        []
+      ],
+      "special": [
+        false
+      ]
+    },
+    "print_batches_0001_legacy": {
+      "columns": {
+        "confirmed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "generated_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(20)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        []
+      ],
+      "special": [
+        false
+      ]
+    },
+    "product_price_changes_0001_legacy": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "changed_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "new_price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "old_price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "source": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(30)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "products_0001_legacy": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "label_version": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "last_updated": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "printed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "printed_label_version": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "weight": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(10, 2)"
+          }
+        ],
+        "weight_unit": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "barcode"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "missing_products_0002_organizations": {
+      "columns": {
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(500)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "quantity": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(120)"
+          }
+        ],
+        "resolved_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": "'pending'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(20)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "status"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "product_id"
+            ],
+            2,
+            "status::text = 'pending'::text AND product_id IS NOT NULL"
+          ]
+        ],
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "product_id"
+            ],
+            2,
+            "status::text = 'pending'::text AND product_id IS NOT NULL"
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "print_batches_0002_organizations": {
+      "columns": {
+        "confirmed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "generated_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(20)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "product_price_changes_0002_organizations": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "changed_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "changed_by": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "new_price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "old_price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "source": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(30)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "product_id"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "products_0002_organizations": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "label_version": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "last_updated": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "printed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "printed_label_version": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "weight": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(10, 2)"
+          }
+        ],
+        "weight_unit": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "barcode"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "member_roles_0003_roles": {
+      "columns": {
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "role": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(20)"
+          }
+        ],
+        "updated_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "updated_by": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "user_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (organization_id, user_id)"
+        ]
+      ],
+      "indexes": [
+        []
+      ],
+      "special": [
+        false
+      ]
+    },
+    "cash_closures_0004_cash": {
+      "columns": {
+        "amounts": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "confirmed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "sales_total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": "'draft'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(12)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(12)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "sale_items_0004_cash": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "kind": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(10)"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "quantity": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "sale_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "subtotal": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "FOREIGN KEY (sale_id) REFERENCES sales(id)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "sale_id"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "sales_0004_cash": {
+      "columns": {
+        "cashier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "change": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "client_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "paid": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "date"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "client_id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "orders_0005_orders": {
+      "columns": {
+        "arrived_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "DATE"
+          }
+        ],
+        "billing": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "cash_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "delivered": [
+          {
+            "computed": null,
+            "default": "false",
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          }
+        ],
+        "expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "missed_closures": [
+          {
+            "computed": null,
+            "default": "'[]'::json",
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "mp_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": "''::text",
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          }
+        ],
+        "order_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "original_expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "payment_method": [
+          {
+            "computed": null,
+            "default": "'cash'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "payment_status": [
+          {
+            "computed": null,
+            "default": "'debt'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "reschedule_count": [
+          {
+            "computed": null,
+            "default": "0",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "supplier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "supplier_key": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(512)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK ((payment_status::text = ANY (ARRAY['paid'::character varying, 'debt'::character varying]::text[])) AND (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[])) AND (billing::text = ANY (ARRAY['white'::character varying, 'black'::character varying]::text[])))",
+          "CHECK (expected_date >= order_date AND original_expected_date >= order_date AND reschedule_count >= 0)",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_date"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "orders_0007_revisions": {
+      "columns": {
+        "arrived_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "DATE"
+          }
+        ],
+        "billing": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "cash_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "delivered": [
+          {
+            "computed": null,
+            "default": "false",
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          }
+        ],
+        "expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "missed_closures": [
+          {
+            "computed": null,
+            "default": "'[]'::json",
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "mp_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": "''::text",
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          }
+        ],
+        "order_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "original_expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "payment_method": [
+          {
+            "computed": null,
+            "default": "'cash'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "payment_status": [
+          {
+            "computed": null,
+            "default": "'debt'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "reschedule_count": [
+          {
+            "computed": null,
+            "default": "0",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "supplier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "supplier_key": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(512)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK ((payment_status::text = ANY (ARRAY['paid'::character varying, 'debt'::character varying]::text[])) AND (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[])) AND (billing::text = ANY (ARRAY['white'::character varying, 'black'::character varying]::text[])))",
+          "CHECK (expected_date >= order_date AND original_expected_date >= order_date AND reschedule_count >= 0)",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_date"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "cash_closures_0007_revisions": {
+      "columns": {
+        "amounts": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "confirmed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "sales_total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "status": [
+          {
+            "computed": null,
+            "default": "'draft'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(12)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(12)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "order_creations_0008": {
+      "columns": {
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "client_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "content_hash": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "order_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (organization_id, client_id)"
+        ]
+      ],
+      "indexes": [
+        []
+      ],
+      "special": [
+        false
+      ]
+    },
+    "orders_0009": {
+      "columns": {
+        "arrived_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "DATE"
+          }
+        ],
+        "billing": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "cash_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "delivered": [
+          {
+            "computed": null,
+            "default": "false",
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          }
+        ],
+        "expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "missed_closures": [
+          {
+            "computed": null,
+            "default": "'[]'::json",
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "mp_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": "''::text",
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          }
+        ],
+        "order_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "original_expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "payment_method": [
+          {
+            "computed": null,
+            "default": "'cash'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "payment_status": [
+          {
+            "computed": null,
+            "default": "'debt'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "reschedule_count": [
+          {
+            "computed": null,
+            "default": "0",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "supplier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "supplier_key": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(512)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "cancelled_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK ((payment_status::text = ANY (ARRAY['paid'::character varying, 'debt'::character varying]::text[])) AND (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[])) AND (billing::text = ANY (ARRAY['white'::character varying, 'black'::character varying]::text[])))",
+          "CHECK (expected_date >= order_date AND original_expected_date >= order_date AND reschedule_count >= 0)",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_date"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "order_events_0009": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "order_id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "sequence": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "kind": [
+          {
+            "type": "VARCHAR(32)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "changes": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "occurred_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "before": [
+          {
+            "type": "JSON",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "after": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_id",
+              "sequence"
+            ],
+            3,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "order_payments_0009": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "order_id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "paid_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "total": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "cash_amount": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "mp_amount": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "payment_method": [
+          {
+            "type": "VARCHAR(8)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[]))",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "cash_closure_events_0010": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "date": [
+          {
+            "type": "DATE",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "revision": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "kind": [
+          {
+            "type": "VARCHAR(16)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "occurred_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "snapshot": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date",
+              "revision"
+            ],
+            3,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "sales_0011": {
+      "columns": {
+        "cashier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "change": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "client_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "paid": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "date"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "client_id"
+            ],
+            2,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "sale_items_0011": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "kind": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(10)"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "product_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "quantity": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "sale_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "subtotal": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "FOREIGN KEY (organization_id, sale_id) REFERENCES sales(organization_id, id)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "sale_id"
+            ],
+            1,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "orders_0011": {
+      "columns": {
+        "arrived_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "DATE"
+          }
+        ],
+        "billing": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "cash_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "delivered": [
+          {
+            "computed": null,
+            "default": "false",
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          }
+        ],
+        "expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "missed_closures": [
+          {
+            "computed": null,
+            "default": "'[]'::json",
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "mp_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": "''::text",
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          }
+        ],
+        "order_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "original_expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "payment_method": [
+          {
+            "computed": null,
+            "default": "'cash'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "payment_status": [
+          {
+            "computed": null,
+            "default": "'debt'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "reschedule_count": [
+          {
+            "computed": null,
+            "default": "0",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "supplier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "supplier_key": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(512)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "cancelled_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK ((payment_status::text = ANY (ARRAY['paid'::character varying, 'debt'::character varying]::text[])) AND (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[])) AND (billing::text = ANY (ARRAY['white'::character varying, 'black'::character varying]::text[])))",
+          "CHECK (expected_date >= order_date AND original_expected_date >= order_date AND reschedule_count >= 0)",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_date"
+            ],
+            2,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "order_events_0011": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "order_id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "sequence": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "kind": [
+          {
+            "type": "VARCHAR(32)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "changes": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "occurred_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "before": [
+          {
+            "type": "JSON",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "after": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_id",
+              "sequence"
+            ],
+            3,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "order_payments_0011": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "order_id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "paid_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "total": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "cash_amount": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "mp_amount": [
+          {
+            "type": "NUMERIC(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "payment_method": [
+          {
+            "type": "VARCHAR(8)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[]))",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "cash_closure_events_0011": {
+      "columns": {
+        "id": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "<owned serial>",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "organization_id": [
+          {
+            "type": "VARCHAR(64)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "date": [
+          {
+            "type": "DATE",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "revision": [
+          {
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "kind": [
+          {
+            "type": "VARCHAR(16)",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "actor_id": [
+          {
+            "type": "VARCHAR(255)",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "occurred_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": false,
+            "default": "now()",
+            "identity": null,
+            "computed": null
+          }
+        ],
+        "snapshot": [
+          {
+            "type": "JSON",
+            "nullable": false,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "FOREIGN KEY (organization_id, date) REFERENCES cash_closures(organization_id, date)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date",
+              "revision"
+            ],
+            3,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "products_0012": {
+      "columns": {
+        "barcode": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(50)"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "label_version": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "last_updated": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "name": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "price": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "printed_at": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "printed_label_version": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "weight": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "NUMERIC(10, 2)"
+          }
+        ],
+        "weight_unit": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "VARCHAR(2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "id"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "name"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "last_updated",
+              "id"
+            ],
+            3,
+            "printed_at IS NULL OR printed_label_version IS NULL OR printed_label_version <> label_version"
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "last_updated",
+              "id"
+            ],
+            3,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "name",
+              "id"
+            ],
+            3,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "price",
+              "id"
+            ],
+            3,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "barcode"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "orders_0012": {
+      "columns": {
+        "arrived_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": true,
+            "type": "DATE"
+          }
+        ],
+        "billing": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "cash_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "delivered": [
+          {
+            "computed": null,
+            "default": "false",
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "BOOLEAN"
+          }
+        ],
+        "expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "missed_closures": [
+          {
+            "computed": null,
+            "default": "'[]'::json",
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "JSON"
+          }
+        ],
+        "mp_amount": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "notes": [
+          {
+            "computed": null,
+            "default": "''::text",
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TEXT"
+          }
+        ],
+        "order_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "original_expected_date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "payment_method": [
+          {
+            "computed": null,
+            "default": "'cash'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "payment_status": [
+          {
+            "computed": null,
+            "default": "'debt'::character varying",
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(8)"
+          }
+        ],
+        "reschedule_count": [
+          {
+            "computed": null,
+            "default": "0",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "revision": [
+          {
+            "computed": null,
+            "default": "1",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "supplier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "supplier_key": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(512)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "cancelled_at": [
+          {
+            "type": "TIMESTAMP WITH TIME ZONE",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "CHECK ((payment_status::text = ANY (ARRAY['paid'::character varying, 'debt'::character varying]::text[])) AND (payment_method::text = ANY (ARRAY['cash'::character varying, 'mp'::character varying, 'mixed'::character varying]::text[])) AND (billing::text = ANY (ARRAY['white'::character varying, 'black'::character varying]::text[])))",
+          "CHECK (expected_date >= order_date AND original_expected_date >= order_date AND reschedule_count >= 0)",
+          "CHECK (total > 0::numeric AND cash_amount >= 0::numeric AND mp_amount >= 0::numeric AND round(cash_amount + mp_amount, 2) = total)",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "cancelled_at",
+              "id"
+            ],
+            3,
+            "cancelled_at IS NOT NULL"
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            "delivered IS FALSE AND cancelled_at IS NULL"
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "expected_date"
+            ],
+            2,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "order_date"
+            ],
+            2,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    },
+    "sales_0012": {
+      "columns": {
+        "cashier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "change": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "client_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "paid": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "date"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date",
+              "created_at",
+              "id"
+            ],
+            4,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "client_id"
+            ],
+            2,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
+    }
+  },
+  "revisions": {
+    "0001_legacy": {
+      "missing_products": "missing_products_0001_legacy",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0001_legacy",
+      "product_price_changes": "product_price_changes_0001_legacy",
+      "products": "products_0001_legacy"
+    },
+    "0002_organizations": {
+      "missing_products": "missing_products_0002_organizations",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations"
+    },
+    "0003_roles": {
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations"
+    },
+    "0004_cash": {
+      "cash_closures": "cash_closures_0004_cash",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash"
+    },
+    "0005_orders": {
+      "cash_closures": "cash_closures_0004_cash",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0005_orders",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash"
+    },
+    "0006_schema_contract": {
+      "cash_closures": "cash_closures_0004_cash",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0005_orders",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash"
+    },
+    "0007_revisions": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0007_revisions",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash"
+    },
+    "0008_order_idempotency": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0007_revisions",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash",
+      "order_creations": "order_creations_0008"
+    },
+    "0009_order_history": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0009",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash",
+      "order_creations": "order_creations_0008",
+      "order_events": "order_events_0009",
+      "order_payments": "order_payments_0009"
+    },
+    "0010_closure_history": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0009",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0004_cash",
+      "sales": "sales_0004_cash",
+      "order_creations": "order_creations_0008",
+      "order_events": "order_events_0009",
+      "order_payments": "order_payments_0009",
+      "cash_closure_events": "cash_closure_events_0010"
+    },
+    "0011_tenant_relations": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0011",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0002_organizations",
+      "sale_items": "sale_items_0011",
+      "sales": "sales_0011",
+      "order_creations": "order_creations_0008",
+      "order_events": "order_events_0011",
+      "order_payments": "order_payments_0011",
+      "cash_closure_events": "cash_closure_events_0011"
+    },
+    "0012_growth_indexes": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0012",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0012",
+      "sale_items": "sale_items_0011",
+      "sales": "sales_0012",
+      "order_creations": "order_creations_0008",
+      "order_events": "order_events_0011",
+      "order_payments": "order_payments_0011",
+      "cash_closure_events": "cash_closure_events_0011"
+    }
+  }
+}

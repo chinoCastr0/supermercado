@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.labels import generate_labels, reprint_batch_pdf
 from app.api.products import create_product, import_products
+from app.tenancy import for_org
 from app.database import engine
 from app.models.product import Product
 from app.schemas.product import LabelGenerationRequest, ProductCreate
@@ -38,7 +39,8 @@ def pdf_text(content: bytes) -> str:
 barcode = f"BIZ{uuid4().hex[:12]}"
 with engine.connect() as connection:
     outer_transaction = connection.begin()
-    database = Session(bind=connection, join_transaction_mode="create_savepoint")
+    raw_session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    database = for_org(raw_session, DIAGNOSTIC_CTX.org_id)
     try:
         product = create_product(
             ProductCreate(
@@ -53,10 +55,7 @@ with engine.connect() as connection:
         )
         print(f"1.saved={product.price!r} revision={product.revision}")
 
-        direct = connection.execute(
-            text("SELECT price FROM products WHERE id = :product_id"),
-            {"product_id": product.id},
-        ).scalar_one()
+        direct = database.scalar(database.select(Product.price).where(Product.id == product.id))
         print(f"2.database={direct!r}")
 
         original = generate_labels(
@@ -107,9 +106,10 @@ with engine.connect() as connection:
         print(f"6.reprint_keeps_5300={'$ 5.300,00' in pdf_text(reprint.body)}")
         print(f"7.reprint_byte_identical={reprint.body == original.body}")
     finally:
-        database.close()
+        raw_session.close()
         outer_transaction.rollback()
 
-with engine.connect() as connection:
-    remaining = connection.scalar(select(Product.id).where(Product.barcode == barcode))
+with Session(engine) as verify_session:
+    verify = for_org(verify_session, DIAGNOSTIC_CTX.org_id)
+    remaining = verify.scalar(verify.select(Product.id).where(Product.barcode == barcode))
 print(f"8.rollback_verified={remaining is None}")

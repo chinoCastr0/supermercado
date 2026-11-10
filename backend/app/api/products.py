@@ -6,19 +6,18 @@ exige su permiso de Clerk; un id de otra organización responde 404.
 Este módulo todavía mezcla transporte, consultas y reglas de negocio; extraer
 casos de uso antes de agregar otros adaptadores que deban aplicar esas reglas."""
 
-from decimal import Decimal, InvalidOperation
-import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import ValidationError
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from app.tenancy import TenantStore, for_org
+from app.concurrency import translate_lock_errors
 
 from app import permissions
 from app.auth import AuthContext, ensure_permission, get_auth_context, require_permission
-from app.database import get_db
+from app.dependencies import get_tenant_db
 from app.models.price_change import ProductPriceChange
 from app.models.product import Product
 from app.schemas.product import (
@@ -27,11 +26,15 @@ from app.schemas.product import (
     BulkPriceUpdateRequest,
     BulkPriceUpdateResponse,
     ProductCreate,
+    ProductPage,
     ProductPriceChangeResponse,
     ProductResponse,
+    ProductSort,
+    ProductSummary,
     ProductUpdate,
 )
 from app.services.excel_import import parse_excel_rows
+from app.services.product_queries import MAX_PAGE_SIZE, PENDING_LABEL, product_conditions, product_order
 from app.services.label_state import mark_label_pending, visible_label_changed
 from app.services.register_export import RegisterExportError, build_presur_file
 from app.tenancy import get_owned
@@ -42,32 +45,6 @@ router = APIRouter(
     tags=["Products"],
 )
 IMPORT_QUERY_BATCH_SIZE = 500
-_PRESENTATION_SUFFIX = re.compile(
-    r"(?<!\w)(?P<weight>\d+(?:[.,]\d+)?)\s*(?P<unit>kg|g|ml|l|u)?\s*$",
-    re.IGNORECASE,
-)
-
-
-def _like_pattern(value: str, *, leading_wildcard: bool = True) -> str:
-    """Escapa comodines del usuario para que LIKE busque texto literal."""
-    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"{'%' if leading_wildcard else ''}{escaped}%"
-
-
-def _search_parts(search: str) -> tuple[list[str], Decimal | None, str | None]:
-    """Separa términos del nombre y una presentación numérica al final."""
-    normalized = " ".join(search.strip().lower().split())
-    match = _PRESENTATION_SUFFIX.search(normalized)
-    if not match:
-        return normalized.split(), None, None
-    try:
-        weight = Decimal(match.group("weight").replace(",", "."))
-    except InvalidOperation:
-        return normalized.split(), None, None
-    name = normalized[: match.start()].strip()
-    return name.split(), weight, match.group("unit").lower() if match.group("unit") else None
-
-
 @router.post(
     "",
     response_model=ProductResponse,
@@ -75,12 +52,13 @@ def _search_parts(search: str) -> tuple[list[str], Decimal | None, str | None]:
 )
 def create_product(
     product_data: ProductCreate,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_MANAGE)),
 ) -> Product:
     """Inserta producto e historial inicial en una misma transacción.
 
     El precio inicial no es un cambio de precio: alcanza con products:manage."""
+    db = for_org(db, ctx.org_id)
     product = Product(**product_data.model_dump(), organization_id=ctx.org_id)
     try:
         db.add(product)
@@ -115,69 +93,67 @@ def create_product(
     response_model=list[ProductResponse],
 )
 def list_products(
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_READ)),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
     print_status: str = Query(default="all", pattern="^(all|pending|printed)$"),
     search: Annotated[str, Query(max_length=200)] = "",
 ) -> list[Product]:
-    """Filtra y ordena en SQL; devuelve una página limitada sin total global."""
-    statement = select(Product).where(Product.organization_id == ctx.org_id)
-    if print_status == "printed":
-        statement = statement.where(
-            and_(
-                Product.printed_at.is_not(None),
-                Product.printed_label_version == Product.label_version,
-            )
-        )
-    elif print_status == "pending":
-        statement = statement.where(
-            or_(
-                Product.printed_at.is_(None),
-                Product.printed_label_version.is_(None),
-                Product.printed_label_version != Product.label_version,
-            )
-        )
-    normalized_search = " ".join(search.strip().lower().split())
-    relevance = None
-    if normalized_search:
-        name_terms, weight, unit = _search_parts(normalized_search)
-        barcode_match = Product.barcode.ilike(
-            _like_pattern(normalized_search), escape="\\"
-        )
-        name_conditions = [
-            Product.name.ilike(_like_pattern(term), escape="\\")
-            for term in name_terms
-        ]
-        if weight is not None:
-            presentation = [Product.weight == weight]
-            if unit:
-                presentation.append(func.lower(Product.weight_unit) == unit)
-            structured = and_(*name_conditions, *presentation)
-        else:
-            structured = and_(*name_conditions)
-        statement = statement.where(or_(barcode_match, structured))
-        name_prefix = " ".join(name_terms)
-        relevance = case(
-            (Product.barcode == search.strip(), 0),
-            (
-                func.lower(Product.name).like(
-                    _like_pattern(name_prefix, leading_wildcard=False),
-                    escape="\\",
-                ),
-                1,
-            ) if name_prefix else (barcode_match, 2),
-            else_=2,
-        )
-    order = [Product.name, Product.id]
-    if relevance is not None:
-        order.insert(0, relevance)
-    statement = statement.order_by(*order).offset(skip).limit(limit)
+    """Búsqueda acotada (selector de referencia): relevancia, sin total global.
 
-    products = db.scalars(statement).all()
+    La pantalla de inventario usa /products/page, con orden e indicadores."""
+    db = for_org(db, ctx.org_id)
+    conditions, relevance = product_conditions(ctx.org_id, print_status, search)
+    statement = (
+        db.select(Product)
+        .where(*conditions)
+        .order_by(*product_order("relevance", relevance))
+        .offset(skip)
+        .limit(limit)
+    )
+    return list(db.scalars(statement).all())
 
-    return list(products)
+
+@router.get("/page", response_model=ProductPage)
+def product_page(
+    db: TenantStore = Depends(get_tenant_db),
+    ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_READ)),
+    page: int = Query(default=1, ge=1, le=100_000),
+    page_size: int = Query(default=10, ge=1, le=MAX_PAGE_SIZE),
+    sort: ProductSort = "updated-desc",
+    print_status: str = Query(default="all", pattern="^(all|pending|printed)$"),
+    search: Annotated[str, Query(max_length=200)] = "",
+) -> ProductPage:
+    """Una página ordenada en SQL, con total e indicadores del filtro completo.
+
+    Los indicadores salen de una única agregación (COUNT con FILTER) sobre el
+    mismo WHERE; no dependen de la página ni descargan filas. Una página más
+    allá del final devuelve items vacíos con el total real."""
+    db = for_org(db, ctx.org_id)
+    db.read_snapshot()  # Total, indicadores y página de una misma foto.
+    conditions, relevance = product_conditions(ctx.org_id, print_status, search)
+    total, pending = db.execute(
+        db.select(
+            func.count(Product.id),
+            func.count(Product.id).filter(PENDING_LABEL),
+        ).where(*conditions)
+    ).one()
+    items = db.scalars(
+        db.select(Product)
+        .where(*conditions)
+        .order_by(*product_order(sort, relevance))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return ProductPage(
+        items=[ProductResponse.model_validate(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        sort=sort,
+        summary=ProductSummary(total=total, pending=pending),
+    )
 
 
 @router.get(
@@ -191,12 +167,13 @@ def list_products(
     },
 )
 def export_register_products(
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.EXPORT_REGISTER)),
 ) -> Response:
     """Descarga todos los productos de la organización en el formato de la caja."""
+    db = for_org(db, ctx.org_id)
     products = db.scalars(
-        select(Product)
+        db.select(Product)
         .where(Product.organization_id == ctx.org_id)
         .order_by(Product.id)
     ).all()
@@ -222,12 +199,13 @@ def export_register_products(
 )
 def get_product_by_barcode(
     barcode: str = Query(min_length=1, max_length=50),
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_READ)),
 ) -> Product:
     """Busca un producto por el valor textual exacto de su código de barras."""
+    db = for_org(db, ctx.org_id)
     product = db.scalar(
-        select(Product).where(
+        db.select(Product).where(
             Product.organization_id == ctx.org_id,
             Product.barcode == barcode.strip(),
         )
@@ -246,10 +224,11 @@ def get_product_by_barcode(
 )
 def get_product(
     product_id: int,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_READ)),
 ) -> Product:
     """Obtiene la identidad interna o responde 404 si no existe en la organización."""
+    db = for_org(db, ctx.org_id)
     product = get_owned(db, Product, product_id, ctx.org_id)
 
     if product is None:
@@ -267,13 +246,14 @@ def get_product(
 )
 def get_product_price_history(
     product_id: int,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_READ)),
 ) -> list[ProductPriceChange]:
     """Lista eventos incluso si el producto fue borrado; actualmente sin paginar."""
+    db = for_org(db, ctx.org_id)
     return list(
         db.scalars(
-            select(ProductPriceChange)
+            db.select(ProductPriceChange)
             .where(
                 ProductPriceChange.organization_id == ctx.org_id,
                 ProductPriceChange.product_id == product_id,
@@ -289,85 +269,87 @@ def get_product_price_history(
 )
 def bulk_update_price(
     payload: BulkPriceUpdateRequest,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRICES_EDIT)),
 ) -> BulkPriceUpdateResponse:
     """Aplica un precio absoluto solo si todo el lote conserva su revision."""
+    db = for_org(db, ctx.org_id)
 
-    requested = {item.id: item for item in payload.products}
-    products = db.scalars(
-        select(Product)
-        .where(Product.organization_id == ctx.org_id, Product.id.in_(requested))
-        .order_by(Product.id)
-        .with_for_update()
-    ).all()
-    by_id = {product.id: product for product in products}
-    missing_ids = sorted(set(requested) - set(by_id))
-    if missing_ids:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "message": "Hay productos seleccionados que ya no existen.",
-                "missing_product_ids": missing_ids,
-            },
-        )
-
-    conflicts = [
-        {
-            "id": product.id,
-            "expected_revision": requested[product.id].expected_revision,
-            "current_revision": product.revision,
-        }
-        for product in products
-        if product.revision != requested[product.id].expected_revision
-    ]
-    if conflicts:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "message": (
-                    "Uno o mas productos cambiaron. Recarga y revisa la "
-                    "seleccion antes de volver a intentar."
-                ),
-                "conflicts": conflicts,
-            },
-        )
-
-    changed_products = [
-        product for product in products if product.price != payload.price
-    ]
-    for product in changed_products:
-        old_price = product.price
-        mark_label_pending(product)
-        product.price = payload.price
-        product.revision += 1
-        db.add(
-            ProductPriceChange(
-                product_id=product.id,
-                barcode=product.barcode,
-                old_price=old_price,
-                new_price=product.price,
-                source="bulk_manual_update",
-                organization_id=ctx.org_id,
-                changed_by=ctx.user_id,
+    with translate_lock_errors(db):
+        requested = {item.id: item for item in payload.products}
+        products = db.scalars(
+            db.select(Product)
+            .where(Product.organization_id == ctx.org_id, Product.id.in_(requested))
+            .order_by(Product.id)
+            .with_for_update()
+        ).all()
+        by_id = {product.id: product for product in products}
+        missing_ids = sorted(set(requested) - set(by_id))
+        if missing_ids:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "message": "Hay productos seleccionados que ya no existen.",
+                    "missing_product_ids": missing_ids,
+                },
             )
+
+        conflicts = [
+            {
+                "id": product.id,
+                "expected_revision": requested[product.id].expected_revision,
+                "current_revision": product.revision,
+            }
+            for product in products
+            if product.revision != requested[product.id].expected_revision
+        ]
+        if conflicts:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "message": (
+                        "Uno o mas productos cambiaron. Recarga y revisa la "
+                        "seleccion antes de volver a intentar."
+                    ),
+                    "conflicts": conflicts,
+                },
+            )
+
+        changed_products = [
+            product for product in products if product.price != payload.price
+        ]
+        for product in changed_products:
+            old_price = product.price
+            mark_label_pending(product)
+            product.price = payload.price
+            product.revision += 1
+            db.add(
+                ProductPriceChange(
+                    product_id=product.id,
+                    barcode=product.barcode,
+                    old_price=old_price,
+                    new_price=product.price,
+                    source="bulk_manual_update",
+                    organization_id=ctx.org_id,
+                    changed_by=ctx.user_id,
+                )
+            )
+
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se pudo aplicar el lote; ningun precio fue modificado.",
+            ) from None
+
+        return BulkPriceUpdateResponse(
+            updated_count=len(changed_products),
+            unchanged_count=len(products) - len(changed_products),
         )
-
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo aplicar el lote; ningun precio fue modificado.",
-        ) from None
-
-    return BulkPriceUpdateResponse(
-        updated_count=len(changed_products),
-        unchanged_count=len(products) - len(changed_products),
-    )
 
 
 @router.delete(
@@ -376,42 +358,44 @@ def bulk_update_price(
 )
 def bulk_delete_products(
     payload: BulkDeleteRequest,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_MANAGE)),
 ) -> BulkDeleteResponse:
     """Elimina la seleccion completa o no elimina ningun producto."""
+    db = for_org(db, ctx.org_id)
 
-    requested_ids = set(payload.product_ids)
-    products = db.scalars(
-        select(Product)
-        .where(Product.organization_id == ctx.org_id, Product.id.in_(requested_ids))
-        .order_by(Product.id)
-        .with_for_update()
-    ).all()
-    found_ids = {product.id for product in products}
-    missing_ids = sorted(requested_ids - found_ids)
-    if missing_ids:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "message": "Hay productos seleccionados que ya no existen.",
-                "missing_product_ids": missing_ids,
-            },
-        )
+    with translate_lock_errors(db):
+        requested_ids = set(payload.product_ids)
+        products = db.scalars(
+            db.select(Product)
+            .where(Product.organization_id == ctx.org_id, Product.id.in_(requested_ids))
+            .order_by(Product.id)
+            .with_for_update()
+        ).all()
+        found_ids = {product.id for product in products}
+        missing_ids = sorted(requested_ids - found_ids)
+        if missing_ids:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "message": "Hay productos seleccionados que ya no existen.",
+                    "missing_product_ids": missing_ids,
+                },
+            )
 
-    for product in products:
-        db.delete(product)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se pudo eliminar el lote; ningun producto fue eliminado.",
-        ) from None
+        for product in products:
+            db.delete(product)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se pudo eliminar el lote; ningun producto fue eliminado.",
+            ) from None
 
-    return BulkDeleteResponse(deleted_count=len(products))
+        return BulkDeleteResponse(deleted_count=len(products))
 
 
 @router.put(
@@ -421,13 +405,14 @@ def bulk_delete_products(
 def update_product(
     product_id: int,
     product_data: ProductUpdate,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(get_auth_context),
 ) -> Product:
     """Bloquea la fila, verifica revisión y audita cambios efectivos de precio.
 
     El permiso depende de lo que cambia: precio exige prices:edit y el resto
     de los campos products:manage."""
+    db = for_org(db, ctx.org_id)
     ensure_permission(ctx, permissions.PRODUCTS_READ)
     product = get_owned(db, Product, product_id, ctx.org_id, lock=True)
 
@@ -515,10 +500,11 @@ def update_product(
 )
 def delete_product(
     product_id: int,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_MANAGE)),
 ) -> None:
     """Borra definitivamente el producto; no verifica la revisión del cliente."""
+    db = for_org(db, ctx.org_id)
     product = get_owned(db, Product, product_id, ctx.org_id)
 
     if product is None:
@@ -537,13 +523,14 @@ def delete_product(
 )
 def import_products(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.PRODUCTS_MANAGE)),
 ) -> dict[str, int | list[str]]:
     """Deduplica por barcode y confirma todo junto; sólo aumenta precios existentes.
 
     Si el archivo sube precios existentes exige además prices:edit; sin ese
     permiso no se aplica ninguna fila (todo o nada)."""
+    db = for_org(db, ctx.org_id)
     if not file.filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -575,20 +562,45 @@ def import_products(
         # Si el archivo repite un código, la última fila es la versión vigente.
         rows_by_barcode[barcode] = row
 
-    # Conserva los bloqueos de cada bloque hasta el commit del archivo completo.
-    # El orden de adquisición aún depende del archivo/plan SQL; ver auditoría A07.
-    existing_by_barcode: dict[str, Product] = {}
-    barcodes = list(rows_by_barcode)
+    with translate_lock_errors(db):
+        return _apply_import(db, ctx, rows_by_barcode, invalid_rows, skipped_barcodes)
+
+
+def _lock_existing_by_barcode(db: TenantStore, organization_id: str, barcodes: list[str]) -> dict[str, Product]:
+    """Bloquea los productos existentes en el orden global (id ascendente).
+
+    1) Resuelve ids sin bloquear. 2) Bloquea por bloques de ids ordenados, cada
+    uno con ORDER BY id: el orden total de adquisición es id ascendente, igual
+    que en cambios masivos y carteles, y no depende del orden del archivo.
+    Un producto cuyo código cambió entre ambos pasos deja de considerarse
+    existente; si su código se reutilizó, la unicidad aborta todo el archivo."""
+    ids: list[int] = []
     for start in range(0, len(barcodes), IMPORT_QUERY_BATCH_SIZE):
-        batch = barcodes[start : start + IMPORT_QUERY_BATCH_SIZE]
+        chunk = barcodes[start : start + IMPORT_QUERY_BATCH_SIZE]
+        ids.extend(db.scalars(
+            db.select(Product.id).where(
+                Product.organization_id == organization_id, Product.barcode.in_(chunk)
+            )
+        ).all())
+    ids.sort()
+    wanted = set(barcodes)
+    locked: dict[str, Product] = {}
+    for start in range(0, len(ids), IMPORT_QUERY_BATCH_SIZE):
+        chunk = ids[start : start + IMPORT_QUERY_BATCH_SIZE]
         products = db.scalars(
-            select(Product)
-            .where(Product.organization_id == ctx.org_id, Product.barcode.in_(batch))
+            db.select(Product)
+            .where(Product.organization_id == organization_id, Product.id.in_(chunk))
+            .order_by(Product.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).all()
-        existing_by_barcode.update(
-            {product.barcode: product for product in products}
-        )
+        locked.update({p.barcode: p for p in products if p.barcode in wanted})
+    return locked
+
+
+def _apply_import(db, ctx, rows_by_barcode, invalid_rows, skipped_barcodes):
+    """Tramo transaccional de la importación: todo el archivo o nada."""
+    existing_by_barcode = _lock_existing_by_barcode(db, ctx.org_id, list(rows_by_barcode))
 
     imported_count = 0
     updated_count = 0
@@ -614,7 +626,6 @@ def import_products(
                 organization_id=ctx.org_id,
                 last_updated=row["last_updated"],
             )
-            db.add(product)
             new_products.append(product)
             imported_count += 1
         else:
@@ -648,6 +659,10 @@ def import_products(
         db.rollback()
         ensure_permission(ctx, permissions.PRICES_EDIT)
 
+    # Las altas esperan en el índice único si otra importación inserta el mismo
+    # código: insertarlas ordenadas por código evita esperas cruzadas.
+    new_products.sort(key=lambda product: product.barcode)
+    db.add_all(new_products)
     try:
         db.flush()
         db.add_all(

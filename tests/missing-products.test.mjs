@@ -81,14 +81,14 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (url.endsWith("/src/api/products.ts")) {
+    if (url.endsWith("/src/api/http.ts")) {
       return { format: "module-typescript", source: readFileSync(new URL(url), "utf8").replace("import.meta.env.VITE_API_URL", '"/api"'), shortCircuit: true };
     }
     return nextLoad(url, context);
   },
 });
 const { missingProductsApi, MissingProductConflictError } = await import("../src/api/missingProducts.ts");
-const { readError } = await import("../src/api/products.ts");
+const { readError } = await import("../src/api/http.ts");
 hooks.deregister();
 
 const existing = { id: 3, name: "Leche", product_id: 7, status: "pending", quantity: null, notes: null, created_at: "2026-09-12T00:00:00Z", resolved_at: null };

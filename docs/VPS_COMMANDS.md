@@ -1,5 +1,16 @@
 # VPS COMMANDS
 
+**Actualización 10/11/2026:** la disponibilidad funcional se comprueba con
+`/health/ready`; `/health` y `/health/live` sólo comprueban el proceso. Ver
+[VALIDACION_DESPLIEGUE.md](VALIDACION_DESPLIEGUE.md) antes de desplegar el conjunto
+de cambios y migraciones. Esta entrega no ejecutó comandos sobre el VPS.
+
+**Cambio de procedimiento (05/11/2026):** las instrucciones de esquema de este
+documento son históricas. No aplicar SQL sueltos ni esperar que el backend cree
+tablas. Usar exclusivamente [MIGRACIONES.md](MIGRACIONES.md), con backup probado,
+escritores detenidos y `check` antes/después. No se ejecutó esta actualización en
+producción durante la implementación de Alembic.
+
 ## Diagnóstico y actualización de Caja (pendiente de ejecutar)
 
 Estos comandos son para una sesión Bash en el VPS, **sólo después de la

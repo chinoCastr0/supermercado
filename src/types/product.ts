@@ -63,6 +63,26 @@ export type ProductListFilters = {
   search: string;
   printStatus: PrintFilter;
 };
+/** Indicadores del conjunto filtrado completo, calculados en SQL. */
+export type ProductSummary = { total: number; pending: number };
+export type ProductQuery = ProductListFilters & {
+  sort: ProductSort;
+  page: number;
+  pageSize: number;
+};
+/** Página ordenada en servidor (GET /products/page). */
+export type ProductPage = {
+  items: Product[];
+  total: number;
+  page: number;
+  page_size: number;
+  sort: ProductSort;
+  summary: ProductSummary;
+};
+/** Selección explícita por IDs o «todos los pendientes» resuelta por el servidor. */
+export type LabelRequest =
+  | { kind: "ids"; productIds: number[] }
+  | { kind: "filter"; filters: ProductListFilters; sort: ProductSort; excludeIds: number[] };
 
 export type LabelWarning = {
   product_id: number;
@@ -81,6 +101,7 @@ export type GeneratedLabels = {
 export type BatchConfirmation = {
   batch_id: string;
   marked_count: number;
+  confirmed_product_ids: number[];
   stale_product_ids: number[];
   missing_product_ids: number[];
 };

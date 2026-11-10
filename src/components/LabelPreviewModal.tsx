@@ -9,7 +9,6 @@ import { PdfPreview } from "./PdfPreview";
 
 export type LabelPreview = GeneratedLabels & {
   url: string;
-  productIds: number[];
 };
 
 type Props = {

@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { normalizeMoneyInput } from "../src/utils/money.ts";
 test("reintenta el mismo client_id sin confiar en totales del cliente", async () => {
   let source = stripTypeScriptTypes(await readFile(new URL("../src/api/sales.ts", import.meta.url), "utf8"));
-  source = source.replace('import { API_URL, authFetch, readError, request } from "./products";',
+  source = source.replace('import { API_URL, authFetch, readError, request } from "./http";',
     "const { API_URL, authFetch, readError, request } = globalThis.__salesTest;");
   source = source.replace('import { normalizeMoneyInput } from "../utils/money";',
     "const { normalizeMoneyInput } = globalThis.__salesTest;");
@@ -37,5 +37,21 @@ test("reintenta el mismo client_id sin confiar en totales del cliente", async ()
     status = 201;
     await salesApi.create({ ...sale, paid: "" });
     assert.equal(bodies.at(-1).paid, null);
+  } finally { delete globalThis.__salesTest; }
+});
+
+test("historial de ventas pide una página; total y cantidad vienen del día completo", async () => {
+  let source = stripTypeScriptTypes(await readFile(new URL("../src/api/sales.ts", import.meta.url), "utf8"));
+  source = source.replace('import { API_URL, authFetch, readError, request } from "./http";',
+    "const { API_URL, authFetch, readError, request } = globalThis.__salesTest;");
+  source = source.replace('import { normalizeMoneyInput } from "../utils/money";',
+    "const { normalizeMoneyInput } = globalThis.__salesTest;");
+  const paths = [];
+  globalThis.__salesTest = { API_URL: "", normalizeMoneyInput, authFetch() {}, readError() {}, request: async (path) => { paths.push(path); return {}; } };
+  try {
+    const { salesApi } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64") + "#list");
+    await salesApi.list("2026-10-17", 3, 50);
+    await salesApi.list();
+    assert.deepEqual(paths, ["/sales?date=2026-10-17&page=3&page_size=50", "/sales?page=1&page_size=50"]);
   } finally { delete globalThis.__salesTest; }
 });

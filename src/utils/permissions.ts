@@ -6,6 +6,8 @@
  */
 
 export const PERMISSIONS = {
+  ordersRead: "org:orders:read",
+  ordersDeliver: "org:orders:deliver",
   salesCreate: "org:sales:create",
   salesRead: "org:sales:read",
   closuresManage: "org:closures:manage",
@@ -20,10 +22,10 @@ export const PERMISSIONS = {
 /** Misma tabla que app/permissions.py; el encargado local lo informa el servidor. */
 export const ROLE_EXTRAS: Readonly<Record<string, readonly string[]>> = {
   "org:admin": Object.values(PERMISSIONS),
-  "org:member": [PERMISSIONS.salesCreate],
+  "org:member": [PERMISSIONS.salesCreate, PERMISSIONS.ordersRead, PERMISSIONS.ordersDeliver],
   "org:encargado": [PERMISSIONS.productsManage, PERMISSIONS.pricesEdit,
     PERMISSIONS.exportRegister, PERMISSIONS.salesCreate, PERMISSIONS.salesRead,
-    PERMISSIONS.closuresManage],
+    PERMISSIONS.closuresManage, PERMISSIONS.ordersRead, PERMISSIONS.ordersDeliver],
 };
 
 /** Capacidades por rol aun con la respuesta de permisos pendiente o fallida. */
@@ -38,6 +40,8 @@ export function effectivePermissions(
 }
 
 export type Capabilities = {
+  canReadOrders: boolean;
+  canDeliverOrders: boolean;
   canCreateSales: boolean;
   canReadSales: boolean;
   canManageClosures: boolean;
@@ -51,6 +55,7 @@ export type Capabilities = {
 
 /** Sin sesión u organización cargada: nada habilitado. */
 export const NO_CAPABILITIES: Capabilities = {
+  canReadOrders: false, canDeliverOrders: false,
   canCreateSales: false, canReadSales: false, canManageClosures: false,
   canReadProducts: false,
   canManageProducts: false,
@@ -66,6 +71,8 @@ export function capabilitiesFrom(
 ): Capabilities {
   return {
     canCreateSales: has(PERMISSIONS.salesCreate),
+    canReadOrders: has(PERMISSIONS.ordersRead),
+    canDeliverOrders: has(PERMISSIONS.ordersDeliver),
     canReadSales: has(PERMISSIONS.salesRead),
     canManageClosures: has(PERMISSIONS.closuresManage),
     canReadProducts: has(PERMISSIONS.productsRead),

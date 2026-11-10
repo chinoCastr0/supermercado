@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.api.products import create_product, get_product, list_products, update_product
+from app.tenancy import for_org
 from app.database import engine
 from app.models.product import Product
 from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
@@ -37,7 +38,8 @@ print(f"2.api_payload={json.dumps(payload, separators=(',', ':'))}")
 
 with engine.connect() as connection:
     outer_transaction = connection.begin()
-    database = Session(bind=connection, join_transaction_mode="create_savepoint")
+    raw_session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    database = for_org(raw_session, DIAGNOSTIC_CTX.org_id)
     try:
         received = ProductCreate.model_validate(payload)
         print(f"3.backend_received={received.price!r} type={type(received.price).__name__}")
@@ -48,10 +50,7 @@ with engine.connect() as connection:
         created = create_product(received, database, DIAGNOSTIC_CTX)
         print(f"5.after_save={created.price!r} type={type(created.price).__name__}")
 
-        stored = connection.execute(
-            text("SELECT price FROM products WHERE id = :product_id"),
-            {"product_id": created.id},
-        ).scalar_one()
+        stored = database.scalar(database.select(Product.price).where(Product.id == created.id))
         print(f"6.database_direct={stored!r} type={type(stored).__name__}")
 
         fetched = get_product(created.id, database, DIAGNOSTIC_CTX)
@@ -99,11 +98,12 @@ with engine.connect() as connection:
         )
         assert created.price == Decimal("1234.56")
     finally:
-        database.close()
+        raw_session.close()
         outer_transaction.rollback()
 
-with engine.connect() as connection:
-    remaining = connection.scalar(
-        select(Product.id).where(Product.barcode == barcode)
+with Session(engine) as verify_session:
+    verify = for_org(verify_session, DIAGNOSTIC_CTX.org_id)
+    remaining = verify.scalar(
+        verify.select(Product.id).where(Product.barcode == barcode)
     )
 print(f"10.rollback_verified={remaining is None}")

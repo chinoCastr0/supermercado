@@ -1,8 +1,8 @@
 /**
- * Representación de una página y emisión de acciones mediante callbacks.
- * No consulta la API. El cálculo del rango asume diez filas por página y debe
- * mantenerse sincronizado con PAGE_SIZE de App.
- * Un callback ausente oculta su acción: el padre los omite según los permisos.
+ * Representación de una página del servidor y emisión de acciones mediante callbacks.
+ * No consulta la API. isSelected/canToggle vienen de la selección entre páginas
+ * (utils/productSelection). Un callback ausente oculta su acción: el padre los
+ * omite según los permisos.
  */
 import { Skeleton } from "./Skeleton";
 import { Icon } from "./Icon";
@@ -14,16 +14,18 @@ type Props = {
   products: Product[];
   total: number;
   page: number;
+  pageSize: number;
   totalPages: number;
   isLoading: boolean;
-  hasAnyProducts: boolean;
-  selectedIds: ReadonlySet<number>;
+  hasActiveFilters: boolean;
+  isSelected: (product: Product) => boolean;
+  canToggle: (product: Product) => boolean;
   onPageChange: (page: number) => void;
   onCreate?: () => void;
   onEdit?: (product: Product) => void;
   onDelete?: (product: Product) => void;
-  onToggleSelected: (productId: number) => void;
-  onTogglePage: (productIds: number[], selected: boolean) => void;
+  onToggleSelected: (product: Product) => void;
+  onTogglePage: (products: Product[], selected: boolean) => void;
   onPrintStatus?: (product: Product, printed: boolean) => void;
 };
 
@@ -32,10 +34,12 @@ export function ProductsTable({
   products,
   total,
   page,
+  pageSize,
   totalPages,
   isLoading,
-  hasAnyProducts,
-  selectedIds,
+  hasActiveFilters,
+  isSelected,
+  canToggle,
   onPageChange,
   onCreate,
   onEdit,
@@ -44,11 +48,12 @@ export function ProductsTable({
   onTogglePage,
   onPrintStatus,
 }: Props) {
-  const start = total ? (page - 1) * 10 + 1 : 0;
-  const end = Math.min(page * 10, total);
-  const pageIds = products.map((product) => product.id);
+  const start = total && products.length ? (page - 1) * pageSize + 1 : 0;
+  const end = start ? start + products.length - 1 : 0;
+  const toggleable = products.filter(canToggle);
   const allPageSelected =
-    pageIds.length > 0 && pageIds.every((productId) => selectedIds.has(productId));
+    toggleable.length > 0 && toggleable.every(isSelected);
+  const hasAnyProducts = total > 0 || hasActiveFilters;
 
   if (isLoading)
     return (
@@ -85,8 +90,9 @@ export function ProductsTable({
                 <input
                   type="checkbox"
                   checked={allPageSelected}
+                  disabled={!toggleable.length}
                   onChange={(event) =>
-                    onTogglePage(pageIds, event.target.checked)
+                    onTogglePage(toggleable, event.target.checked)
                   }
                   aria-label="Seleccionar productos de esta página"
                 />
@@ -108,8 +114,9 @@ export function ProductsTable({
                 <td className="selection-cell" data-label="Seleccionar">
                   <input
                     type="checkbox"
-                    checked={selectedIds.has(product.id)}
-                    onChange={() => onToggleSelected(product.id)}
+                    checked={isSelected(product)}
+                    disabled={!canToggle(product)}
+                    onChange={() => onToggleSelected(product)}
                     aria-label={`Seleccionar ${product.name}`}
                   />
                 </td>
@@ -211,7 +218,7 @@ export function ProductsTable({
           </span>
           <button
             type="button"
-            disabled={page === totalPages}
+            disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
           >
             Siguiente <Icon name="arrow" />

@@ -1,10 +1,11 @@
 """Migración de organizaciones sobre una base PostgreSQL con datos previos.
 
-Requiere TEST_POSTGRES_URL apuntando a una base DESCARTABLE: cada test borra y
-recrea el schema public. Sin la variable, los tests se omiten. Ejemplo local:
+Requiere TEST_POSTGRES_URL y TEST_POSTGRES_DISPOSABLE=1 (ver conftest.py).
+Cada test crea una base independiente; nunca borra el schema de la URL recibida.
+Sin la variable, los tests se omiten. Ejemplo local:
   docker run -d --rm --name supermercado-test-pg -e POSTGRES_PASSWORD=test \\
-    -e POSTGRES_DB=test -p 127.0.0.1:55432:5432 postgres:17
-  TEST_POSTGRES_URL=postgresql://postgres:test@127.0.0.1:55432/test
+    -e POSTGRES_DB=test_disposable -p 127.0.0.1:55432:5432 postgres:17
+  TEST_POSTGRES_URL=postgresql://postgres:test@127.0.0.1:55432/test_disposable
 
 El esquema "legacy" es el de la versión anterior: products como lo creaba
 SQLAlchemy (barcode con índice único global) más las migraciones SQL previas."""
@@ -72,10 +73,9 @@ BOOTSTRAP = "org_LeandroSupermercado"
 
 
 @pytest.fixture
-def legacy_engine():
-    engine = create_engine(TEST_POSTGRES_URL)
+def legacy_engine(pg_engine):
+    engine = pg_engine
     with engine.begin() as connection:
-        connection.exec_driver_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
         connection.exec_driver_sql(LEGACY_PRODUCTS)
         for name in LEGACY_MIGRATIONS:
             connection.exec_driver_sql((MIGRATIONS / name).read_text(encoding="utf-8"))
@@ -150,9 +150,11 @@ def test_dry_run_and_invalid_id_leave_legacy_schema_untouched(legacy_engine):
 
 def test_startup_refuses_legacy_schema_until_migrated(monkeypatch, legacy_engine):
     monkeypatch.setattr(database, "engine", legacy_engine)
-    with pytest.raises(RuntimeError, match="migrate_organizations"):
+    with pytest.raises(RuntimeError, match="migrate_database"):
         database.initialize_database()
 
     migrate_organizations(legacy_engine, BOOTSTRAP)
     database.initialize_database()
-    assert database.pending_organization_migration() == []
+    from schema_migrations.schema import current_revision, HEAD
+    with legacy_engine.connect() as connection:
+        assert current_revision(connection) == HEAD

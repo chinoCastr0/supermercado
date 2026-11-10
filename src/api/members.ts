@@ -2,7 +2,7 @@
  * Adaptador HTTP del equipo: permisos efectivos del usuario y rol local
  * "encargado". Invitar o quitar miembros se hace en Clerk, no acá.
  */
-import { request } from "./products";
+import { request } from "./http";
 import type { Member, MyPermissions, AssignableRole } from "../types/member";
 
 export const membersApi = {

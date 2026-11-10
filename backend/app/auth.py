@@ -31,6 +31,7 @@ from app import permissions as perms
 from app.config import get_allowed_origins
 from app.database import get_db
 from app.models.member_role import MemberRole
+from app.tenancy import for_org
 
 load_dotenv()
 
@@ -104,7 +105,7 @@ def apply_local_role(ctx: AuthContext, db: Session) -> AuthContext:
     Sólo agrega permisos: un rol local nunca quita permisos ni da los de admin."""
     if ctx.org_role != perms.MEMBER_ROLE:
         return ctx
-    local = db.get(MemberRole, (ctx.org_id, ctx.user_id))
+    local = for_org(db, ctx.org_id).get(MemberRole, (ctx.org_id, ctx.user_id))
     if local is None or local.role != perms.ENCARGADO_ROLE:
         return ctx
     return AuthContext(

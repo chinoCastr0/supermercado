@@ -4,11 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy.orm import Session
+from app.tenancy import TenantStore, for_org
 
 from app import permissions
 from app.auth import AuthContext, require_permission
-from app.database import get_db
+from app.dependencies import get_tenant_db
 from app.models.product import Product
 from app.services.offer_ticket_pdf import build_offer_ticket_pdf
 from app.tenancy import get_owned
@@ -28,10 +28,11 @@ class OfferTicketRequest(BaseModel):
              responses={200: {"content": {"application/pdf": {}}}})
 def generate_offer_ticket(
     payload: OfferTicketRequest,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.LABELS_PRINT)),
 ) -> Response:
     """Lee el producto de la organización y devuelve un PDF sin escrituras en la base."""
+    db = for_org(db, ctx.org_id)
     product = get_owned(db, Product, payload.product_id, ctx.org_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Producto no encontrado.")

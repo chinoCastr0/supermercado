@@ -7,6 +7,11 @@
 !scripts/**
 !migrations/
 !migrations/**
+!alembic.ini
+!alembic/
+!alembic/**
+!schema_migrations/
+!schema_migrations/**
 **/__pycache__/
 **/*.pyc
 **/.env

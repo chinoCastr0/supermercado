@@ -12,12 +12,11 @@ from typing import Literal, Protocol
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from app.tenancy import TenantStore, for_org
 
 from app import permissions as perms
 from app.auth import AuthContext, _clerk, get_auth_context, require_admin
-from app.database import get_db
+from app.dependencies import get_tenant_db
 from app.models.member_role import MemberRole
 
 router = APIRouter(tags=["Members"])
@@ -117,17 +116,19 @@ def _response(member: ClerkMember, local_role: str | None, ctx: AuthContext) -> 
     )
 
 
-def _local_roles(db: Session, organization_id: str) -> dict[str, str]:
-    rows = db.scalars(select(MemberRole).where(MemberRole.organization_id == organization_id))
+def _local_roles(db: TenantStore, organization_id: str) -> dict[str, str]:
+    db = for_org(db, organization_id)
+    rows = db.scalars(db.select(MemberRole).where(MemberRole.organization_id == organization_id))
     return {row.user_id: row.role for row in rows}
 
 
-def _forget_former_members(db: Session, organization_id: str, current: Iterable[str]) -> None:
+def _forget_former_members(db: TenantStore, organization_id: str, current: Iterable[str]) -> None:
     """Borra roles locales de quienes ya no son miembros en Clerk.
 
     Así, si alguien vuelve a ser invitado, entra como miembro común."""
+    db = for_org(db, organization_id)
     db.execute(
-        delete(MemberRole).where(
+        db.delete_where(MemberRole).where(
             MemberRole.organization_id == organization_id,
             MemberRole.user_id.not_in(list(current)),
         )
@@ -148,11 +149,12 @@ def my_permissions(ctx: AuthContext = Depends(get_auth_context)) -> MyPermission
 
 @router.get("/members", response_model=list[MemberResponse])
 def list_members(
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_admin),
     directory: MembershipDirectory = Depends(get_membership_directory),
 ) -> list[MemberResponse]:
     """Miembros de Clerk con su rol efectivo; sólo para administradores."""
+    db = for_org(db, ctx.org_id)
     members = _members_or_502(directory, ctx.org_id)
     _forget_former_members(db, ctx.org_id, (member.user_id for member in members))
     local = _local_roles(db, ctx.org_id)
@@ -163,11 +165,12 @@ def list_members(
 def update_member_role(
     user_id: str,
     payload: MemberRoleUpdate,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_admin),
     directory: MembershipDirectory = Depends(get_membership_directory),
 ) -> MemberResponse:
     """Asigna miembro o encargado a un org:member de Clerk de esta organización."""
+    db = for_org(db, ctx.org_id)
     member = next(
         (m for m in _members_or_502(directory, ctx.org_id) if m.user_id == user_id),
         None,

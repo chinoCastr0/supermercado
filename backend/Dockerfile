@@ -14,6 +14,9 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
 COPY app ./app
 COPY scripts ./scripts
 COPY migrations ./migrations
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
+COPY schema_migrations ./schema_migrations
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

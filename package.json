@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/build-service-worker.mjs",
+    "check:release": "node scripts/check-release.mjs",
+    "test:e2e": "playwright test",
     "lint": "eslint .",
     "test:frontend": "node --experimental-strip-types --test tests/*.test.mjs",
     "preview": "vite preview"
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.0",
     "@rolldown/plugin-babel": "^0.2.3",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^24.13.2",

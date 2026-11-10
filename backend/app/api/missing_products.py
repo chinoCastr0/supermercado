@@ -12,13 +12,13 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import case, select
+from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from app.tenancy import TenantStore, for_org
 
 from app import permissions
 from app.auth import AuthContext, require_permission
-from app.database import get_db
+from app.dependencies import get_tenant_db
 from app.models.missing_product import MissingProduct
 from app.models.product import Product
 from app.schemas.missing_product import (
@@ -40,8 +40,9 @@ def _like_pattern(value: str) -> str:
     return f"%{escaped}%"
 
 
-def _get_or_404(missing_id: int, db: Session, organization_id: str) -> MissingProduct:
+def _get_or_404(missing_id: int, db: TenantStore, organization_id: str) -> MissingProduct:
     """Recupera la anotación o responde 404 si no existe en la organización."""
+    db = for_org(db, organization_id)
     record = get_owned(db, MissingProduct, missing_id, organization_id)
     if record is None:
         raise HTTPException(
@@ -52,9 +53,10 @@ def _get_or_404(missing_id: int, db: Session, organization_id: str) -> MissingPr
 
 
 def _assert_referenced_product_exists(
-    product_id: int | None, db: Session, organization_id: str
+    product_id: int | None, db: TenantStore, organization_id: str
 ) -> None:
     """Si se enlaza un producto, exige que exista en la organización; es opcional."""
+    db = for_org(db, organization_id)
     if product_id is None:
         return
     if get_owned(db, Product, product_id, organization_id) is None:
@@ -65,11 +67,12 @@ def _assert_referenced_product_exists(
 
 
 def _raise_pending_conflict(
-    product_id: int | None, db: Session, organization_id: str
+    product_id: int | None, db: TenantStore, organization_id: str
 ) -> None:
+    db = for_org(db, organization_id)
     if product_id is not None:
         existing = db.scalar(
-            select(MissingProduct).where(
+            db.select(MissingProduct).where(
                 MissingProduct.organization_id == organization_id,
                 MissingProduct.product_id == product_id,
                 MissingProduct.status == "pending",
@@ -89,7 +92,8 @@ def _raise_pending_conflict(
             )
 
 
-def _commit_missing_product(record: MissingProduct, db: Session) -> None:
+def _commit_missing_product(record: MissingProduct, db: TenantStore) -> None:
+    db = for_org(db, record.organization_id)
     # Retener el destino antes de que rollback expire los atributos del ORM.
     product_id, pending = record.product_id, record.status == "pending"
     organization_id = record.organization_id
@@ -114,7 +118,7 @@ def _commit_missing_product(record: MissingProduct, db: Session) -> None:
 
 @router.get("", response_model=list[MissingProductResponse])
 def list_missing_products(
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.MISSING_MANAGE)),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=200, ge=1, le=500),
@@ -124,7 +128,8 @@ def list_missing_products(
     search: Annotated[str, Query(max_length=200)] = "",
 ) -> list[MissingProduct]:
     """Lista los faltantes con los pendientes primero y el resto por fecha reciente."""
-    statement = select(MissingProduct).where(
+    db = for_org(db, ctx.org_id)
+    statement = db.select(MissingProduct).where(
         MissingProduct.organization_id == ctx.org_id
     )
     if status_filter in ("pending", "resolved"):
@@ -156,7 +161,7 @@ def list_missing_products(
 )
 def create_missing_product(
     payload: MissingProductCreate,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.MISSING_MANAGE)),
 ) -> MissingProduct:
     """Anota un faltante nuevo en estado ``pending``.
@@ -164,6 +169,7 @@ def create_missing_product(
     Si ya hay un pendiente para el mismo ``product_id`` responde 409 con la
     anotación existente para que el operador la reutilice en vez de duplicar.
     """
+    db = for_org(db, ctx.org_id)
     _assert_referenced_product_exists(payload.product_id, db, ctx.org_id)
 
     _raise_pending_conflict(payload.product_id, db, ctx.org_id)
@@ -186,10 +192,11 @@ def create_missing_product(
 def update_missing_product(
     missing_id: int,
     payload: MissingProductUpdate,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.MISSING_MANAGE)),
 ) -> MissingProduct:
     """Edita nombre, cantidad, nota, producto vinculado o estado de una anotación."""
+    db = for_org(db, ctx.org_id)
     record = _get_or_404(missing_id, db, ctx.org_id)
     changes = payload.model_dump(exclude_unset=True)
 
@@ -216,10 +223,11 @@ def update_missing_product(
 @router.delete("/{missing_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_missing_product(
     missing_id: int,
-    db: Session = Depends(get_db),
+    db: TenantStore = Depends(get_tenant_db),
     ctx: AuthContext = Depends(require_permission(permissions.MISSING_MANAGE)),
 ) -> None:
     """Borra definitivamente una anotación de la lista operativa."""
+    db = for_org(db, ctx.org_id)
     record = _get_or_404(missing_id, db, ctx.org_id)
     db.delete(record)
     db.commit()

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 import app.models
 from app.api.products import create_product, import_products, update_product
+from app.tenancy import for_org
 from app.database import Base
 from app.models.product import Product
 from app.money import parse_money
@@ -49,12 +50,13 @@ def main() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
+        db = for_org(db, DIAGNOSTIC_CTX.org_id)
         import_products(UploadFile(
             filename="sample.csv",
             file=BytesIO(b"barcode,name,price\n002,ABCDEFGHIJKLMNOPQRST,100\n"),
         ), db, DIAGNOSTIC_CTX)
         evidence["imported_name_length"] = len(db.scalar(
-            select(Product).where(Product.barcode == "002")
+            db.select(Product).where(Product.barcode == "002")
         ).name)
         product = create_product(ProductCreate(
             barcode="003", name="Peso", price="100", weight="0.001", weight_unit="g"
@@ -77,7 +79,7 @@ def main() -> None:
         db.add(Product(organization_id=DIAGNOSTIC_CTX.org_id, barcode="005", name="Escritura directa", price=Decimal("-1")))
         db.commit()
         evidence["negative_price_persisted"] = str(db.scalar(
-            select(Product.price).where(Product.barcode == "005")
+            db.select(Product.price).where(Product.barcode == "005")
         ))
     engine.dispose()
     print(json.dumps(evidence, ensure_ascii=True, indent=2, default=str))

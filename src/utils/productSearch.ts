@@ -2,7 +2,7 @@
  * Construcción de filtros HTTP y debounce cancelable de entrada de texto.
  * El barcode siempre permanece textual para conservar ceros iniciales.
  */
-import type { ProductListFilters } from "../types/product";
+import type { ProductListFilters, ProductQuery } from "../types/product";
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
@@ -18,6 +18,19 @@ export function buildProductListQuery(
     print_status: filters.printStatus,
   });
   const search = filters.search.trim();
+  if (search) params.set("search", search);
+  return params.toString();
+}
+
+/** Parámetros de GET /products/page: filtro, orden y página resueltos en SQL. */
+export function buildProductPageQuery(query: ProductQuery): string {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    page_size: String(query.pageSize),
+    sort: query.sort,
+    print_status: query.printStatus,
+  });
+  const search = query.search.trim();
   if (search) params.set("search", search);
   return params.toString();
 }

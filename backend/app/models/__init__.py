@@ -21,3 +21,4 @@ __all__ = [
 
 from app.models.sale import Sale, SaleItem
 from app.models.cash_closure import CashClosure
+from app.models.order import Order

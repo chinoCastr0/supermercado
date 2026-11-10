@@ -24,8 +24,10 @@ runbook de migración están en [DEPLOY_BACKEND.md](DEPLOY_BACKEND.md#organizaci
 | `backend/app/permissions.py` | Constantes de permisos; deben coincidir con Clerk y `src/utils/permissions.ts` |
 | `backend/app/api/members.py` | Equipo (sólo admin) y `/me/permissions`; Clerk detrás de `MembershipDirectory` |
 | `backend/app/models/member_role.py` | Rol local "encargado" por (organización, usuario); suma permisos a un org:member |
-| `backend/app/tenancy.py` | `get_owned`: búsqueda por id acotada a la organización (404 si es ajena) |
-| `backend/app/database.py` | Motor, sesión y adaptación del esquema; falla si falta la migración de organizaciones |
+| `backend/app/tenancy.py` | `TenantStore`: consultas y escrituras acotadas, validación de propiedad y relaciones; `get_owned` es un adaptador |
+| `backend/app/dependencies.py` | `get_tenant_db`: repositorio desde la organización autenticada; guía e inventario en AISLAMIENTO.md |
+| `backend/app/concurrency.py` | 409 `revision_conflict` con el estado vigente (pedidos y cierres) |
+| `backend/app/database.py` | Motor, sesión y verificación de esquema en sólo lectura; falla si versión o estructura son incompatibles |
 | `backend/app/money.py` | Parser decimal y convención de separadores; controlar magnitudes (A08) |
 | `backend/app/api/products.py` | CRUD, búsqueda, lotes, importación y exportación; extraer casos de uso |
 | `backend/app/api/labels.py` | Snapshots, PDF, marcado y confirmación; revisar transacciones (A07/A12) |
@@ -54,7 +56,11 @@ y bloques relevantes, sin contabilizar callbacks triviales como funciones públi
 | Archivo | Responsabilidad y punto de mantenimiento |
 | --- | --- |
 | `src/main.tsx` | Montaje de React y registro del worker sólo en producción |
-| `src/App.tsx` | Composición, selección, orden y modales; paginación local y acciones tardías |
+| `src/App.tsx` | Composición, selección entre páginas y modales; filtro, orden y página resueltos en servidor |
+| `src/utils/productSelection.ts` | Selección manual (copias observadas) y «todos los pendientes» por filtro |
+| `src/components/Pager.tsx`, `src/components/PagedOrders.tsx` | Navegación de listas paginadas en servidor |
+| `backend/app/services/product_queries.py` | Filtro, relevancia y orden estable compartidos por página, indicadores y carteles |
+| `backend/scripts/benchmark_growth.py` | Mediciones 1.000/20.000/100.000 contra PostgreSQL descartable |
 | `src/hooks/useProducts.ts` | Estado remoto y comandos; distinguir invalidación de cancelación |
 | `src/components/AuthGate.tsx` | Sesión → organización (tarea o lista) → app remontada por `orgId` |
 | `src/hooks/usePermissions.ts` | Contexto de capacidades, rol efectivo e `isAdmin` |
@@ -67,6 +73,7 @@ y bloques relevantes, sin contabilizar callbacks triviales como funciones públi
 | `src/utils/formatters.ts` | Formato de fecha reutilizado; zona del navegador |
 | `src/utils/registerFormat.ts` | Subconjunto CP1252 y límites de texto para caja |
 | `src/utils/bulkPrice.ts` | Vista previa, revisiones y transiciones puras de confirmación |
+| `src/utils/conflicts.ts` | Detección de 409 de revisión y comparación borrador/actual de pedidos y cierres |
 | `src/utils/productSearch.ts` | Parámetros de búsqueda, debounce y reinicio de página |
 | `src/components/BarcodeScanner.tsx` | Cámara, sesión y consulta; liberar recursos al cerrar |
 | `src/components/BulkPriceModal.tsx` | Precio absoluto, vista previa y confirmación con revisiones congeladas |
@@ -122,14 +129,16 @@ las regresiones: reproduce defectos actuales, no exige perpetuarlos.
 | --- | --- |
 | `backend/scripts/audit_edge_cases.py` | Nuevo diagnóstico: datos sintéticos y SQLite en memoria, salida JSON |
 | `backend/scripts/audit_price_database.py` | Lectura de metadata/triggers/reglas de la base configurada |
-| `backend/scripts/apply_price_integrity_schema.py` | Escribe esquema real; la huella posterior no revierte DDL |
+| `backend/scripts/apply_price_integrity_schema.py` | CLI retirado; importar no escribe; remite al runner Alembic |
 | `backend/scripts/trace_price_transaction.py` | Ensayo con rollback de filas; puede consumir secuencias |
 | `backend/scripts/verify_business_price_flow.py` | Escenario 5300/7000/6000 y PDF; rollback y mensajes de diagnóstico |
 | `backend/scripts/generate_price_trace_pdf.py` | Ejemplos persistidos en SQLite y sobrescritura del PDF indicado |
 | `backend/scripts/generate_sample_labels.py` | Ejemplos PDF de paginación; sobrescribe destino |
 | `backend/scripts/render_pdf_pages.py` | Renderiza PNGs en destino; sobrescribe nombres iguales |
 | `scripts/generate-pwa-icons.ps1` | Genera y reemplaza iconos PNG con System.Drawing |
-| `backend/scripts/migrate_organizations.py` | Aplica la migración de organizaciones en una transacción; `--dry-run` revierte |
+| `backend/scripts/migrate_organizations.py` | Función de compatibilidad delega en Alembic; CLI retirado |
+| `backend/scripts/migrate_database.py` | Runner único: reconocimiento, adopción, upgrade y verificación transaccionales |
+| `backend/alembic/`, `backend/schema_migrations/` | Revisiones, SQL congelado y contrato de esquema; ver MIGRACIONES.md |
 | `backend/scripts/verify_organizations_migration.py` | Sólo lectura: snapshot de conteos y verificación posterior |
 
 Los scripts originales con sentencias al nivel de módulo se ejecutan al importar.

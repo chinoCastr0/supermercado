@@ -1,17 +1,21 @@
 /**
  * Estado remoto y operaciones del inventario para React.
- * Los contadores de carga descartan respuestas antiguas, pero no cancelan fetch.
- * Las mutaciones pueden completarse aunque falle la recarga posterior del listado.
+ * Sólo se mantiene la página visible y los indicadores del filtro completo,
+ * calculados por el servidor. Los contadores de carga descartan respuestas
+ * antiguas, pero no cancelan fetch. Las mutaciones pueden completarse aunque
+ * falle la recarga posterior del listado.
  */
 import { useCallback, useRef, useState } from "react";
 import { BulkPriceConflictError, productsApi } from "../api/products";
 import type {
   BulkProductRevision,
   GeneratedLabels,
+  LabelRequest,
   Notice,
   Product,
-  ProductListFilters,
+  ProductPage,
   ProductPayload,
+  ProductQuery,
 } from "../types/product";
 
 /** Conserva el mensaje de Error y usa un texto seguro para otros rechazos. */
@@ -19,9 +23,16 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-/** Expone el listado, estados de operación, avisos y comandos del inventario. */
+export const PRODUCT_PAGE_SIZE = 10;
+const emptyPage: ProductPage = {
+  items: [], total: 0, page: 1, page_size: PRODUCT_PAGE_SIZE, sort: "updated-desc",
+  summary: { total: 0, pending: 0 },
+};
+
+/** Expone la página, estados de operación, avisos y comandos del inventario. */
 export function useProducts() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [page, setPage] = useState<ProductPage>(emptyPage);
+  const products = page.items;
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -30,19 +41,22 @@ export function useProducts() {
   const [notice, setNotice] = useState<Notice>(null);
   // Sólo la última carga puede publicar resultados; las anteriores siguen en red.
   const latestLoad = useRef(0);
-  const latestFilters = useRef<ProductListFilters>({
+  const latestQuery = useRef<ProductQuery>({
     search: "",
     printStatus: "all",
+    sort: "updated-desc",
+    page: 1,
+    pageSize: PRODUCT_PAGE_SIZE,
   });
 
-  const load = useCallback(async (filters?: ProductListFilters) => {
-    if (filters) latestFilters.current = filters;
-    const requestedFilters = latestFilters.current;
+  const load = useCallback(async (query?: ProductQuery) => {
+    if (query) latestQuery.current = query;
+    const requested = latestQuery.current;
     const requestId = ++latestLoad.current;
     setIsLoading(true);
     try {
-      const loadedProducts = await productsApi.listAll(requestedFilters);
-      if (requestId === latestLoad.current) setProducts(loadedProducts);
+      const loaded = await productsApi.page(requested);
+      if (requestId === latestLoad.current) setPage(loaded);
     } catch (error) {
       if (requestId === latestLoad.current) {
         setNotice({
@@ -63,11 +77,7 @@ export function useProducts() {
     setIsSaving(true);
     setNotice(null);
     try {
-      const saved = await productsApi.save(payload, productId);
-      setProducts((current) => {
-        const withoutSaved = current.filter(({ id }) => id !== saved.id);
-        return [...withoutSaved, saved];
-      });
+      await productsApi.save(payload, productId);
       setNotice({
         kind: "success",
         message: productId ? "Producto actualizado." : "Producto agregado.",
@@ -111,8 +121,8 @@ export function useProducts() {
     if (!confirmed) return false;
     try {
       await productsApi.remove(product.id);
-      setProducts((current) => current.filter(({ id }) => id !== product.id));
       setNotice({ kind: "success", message: "Producto eliminado." });
+      await load();
       return true;
     } catch (error) {
       setNotice({
@@ -123,9 +133,11 @@ export function useProducts() {
     }
   };
 
+  /** observed: copias de la selección (pueden estar fuera de la página visible). */
   const bulkUpdatePrice = async (
     price: string,
     selectedProducts: BulkProductRevision[],
+    observed: Product[] = [],
   ) => {
     setIsSaving(true);
     setNotice(null);
@@ -140,7 +152,7 @@ export function useProducts() {
     } catch (error) {
       if (error instanceof BulkPriceConflictError) {
         const conflictIds = new Set(error.conflicts.map((conflict) => conflict.id));
-        const names = products
+        const names = observed
           .filter((product) => conflictIds.has(product.id))
           .map((product) => `${product.name} (${product.barcode})`);
         setNotice({
@@ -226,12 +238,12 @@ export function useProducts() {
   };
 
   const generateLabels = async (
-    productIds: number[],
+    selection: LabelRequest,
   ): Promise<GeneratedLabels | null> => {
     setIsGeneratingLabels(true);
     setNotice(null);
     try {
-      return await productsApi.generateLabels(productIds);
+      return await productsApi.generateLabels(selection);
     } catch (error) {
       setNotice({
         kind: "error",
@@ -243,11 +255,11 @@ export function useProducts() {
     }
   };
 
-  const setPrintStatus = async (productIds: number[], printed: boolean) => {
+  const setPrintStatus = async (observedProducts: Pick<Product, "id" | "label_version">[], printed: boolean) => {
     setIsSaving(true);
     setNotice(null);
     try {
-      const result = await productsApi.setPrintStatus(productIds, printed);
+      const result = await productsApi.setPrintStatus(observedProducts, printed);
       setNotice({
         kind: "success",
         message: `${result.updated_count} cartel${result.updated_count === 1 ? "" : "es"} marcado${result.updated_count === 1 ? "" : "s"} como ${printed ? "impreso" : "pendiente"}.`,
@@ -293,6 +305,7 @@ export function useProducts() {
 
   return {
     products,
+    page,
     isLoading,
     isSaving,
     isExporting,

@@ -194,17 +194,79 @@ class BulkDeleteResponse(BaseModel):
     deleted_count: int
 
 
+class ProductLabelVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: int = Field(ge=1)
+    expected_label_version: int = Field(ge=1)
+
+
 class ProductPrintStatusUpdate(BaseModel):
     """Cambio explícito de estado para uno o varios carteles vigentes."""
 
-    product_ids: list[int] = Field(min_length=1, max_length=20_000)
+    model_config = ConfigDict(extra="forbid")
+    products: list[ProductLabelVersion] = Field(min_length=1, max_length=20_000)
     printed: bool
+
+    @model_validator(mode="after")
+    def validate_unique_products(self) -> Self:
+        ids = [product.id for product in self.products]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Cada producto debe aparecer una sola vez")
+        return self
+
+
+MAX_LABEL_PRODUCTS = 20_000
+ProductSort = Literal["relevance", "name", "price-asc", "price-desc", "updated-desc"]
+
+
+class ProductFilter(BaseModel):
+    """Criterio de lista resuelto por el servidor (búsqueda + estado de impresión)."""
+
+    model_config = ConfigDict(extra="forbid")
+    search: str = Field(default="", max_length=200)
+    print_status: Literal["all", "pending", "printed"] = "all"
+
+
+class LabelFilterSelection(BaseModel):
+    """«Seleccionar todos»: el servidor resuelve el filtro al generar el lote.
+
+    Sólo incluye carteles pendientes. El snapshot del lote congela exactamente
+    qué productos y versiones se imprimieron; nunca se descarga el catálogo."""
+
+    model_config = ConfigDict(extra="forbid")
+    filter: ProductFilter
+    sort: ProductSort = "name"
+    exclude_ids: list[int] = Field(default_factory=list, max_length=MAX_LABEL_PRODUCTS)
 
 
 class LabelGenerationRequest(BaseModel):
-    """Productos solicitados para una generación de carteles."""
+    """Selección explícita (product_ids) o por filtro (selection), nunca ambas."""
 
-    product_ids: list[int] = Field(min_length=1, max_length=20_000)
+    model_config = ConfigDict(extra="forbid")
+    product_ids: list[int] | None = Field(default=None, min_length=1, max_length=MAX_LABEL_PRODUCTS)
+    selection: LabelFilterSelection | None = None
+
+    @model_validator(mode="after")
+    def validate_one_mode(self) -> Self:
+        if (self.product_ids is None) == (self.selection is None):
+            raise ValueError("Enviá product_ids o selection, no ambos")
+        return self
+
+
+class ProductSummary(BaseModel):
+    """Indicadores del conjunto filtrado completo, no de la página visible."""
+    total: int
+    pending: int
+
+
+class ProductPage(BaseModel):
+    """Página ordenada en servidor con total e indicadores del filtro."""
+    items: list[ProductResponse]
+    total: int
+    page: int
+    page_size: int
+    sort: ProductSort
+    summary: ProductSummary
 
 
 class PrintStatusResponse(BaseModel):
@@ -216,5 +278,6 @@ class BatchConfirmationResponse(BaseModel):
     """Separa confirmaciones de versiones obsoletas y productos ausentes."""
     batch_id: str
     marked_count: int
+    confirmed_product_ids: list[int]
     stale_product_ids: list[int]
     missing_product_ids: list[int]

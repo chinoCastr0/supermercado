@@ -16,10 +16,12 @@ EXPORT_REGISTER = "org:export:register"
 SALES_CREATE = "org:sales:create"
 SALES_READ = "org:sales:read"
 CLOSURES_MANAGE = "org:closures:manage"
+ORDERS_READ = "org:orders:read"
+ORDERS_DELIVER = "org:orders:deliver"
 
 ALL = frozenset(
     {
-        SALES_CREATE, SALES_READ, CLOSURES_MANAGE,
+        SALES_CREATE, SALES_READ, CLOSURES_MANAGE, ORDERS_READ, ORDERS_DELIVER,
         PRODUCTS_READ,
         PRODUCTS_MANAGE,
         PRICES_EDIT,
@@ -37,11 +39,11 @@ ENCARGADO_ROLE = "org:encargado"
 # Permisos de aplicación por rol verificado; no requieren configuración en Clerk.
 # Mantener esta tabla idéntica a ROLE_EXTRAS en src/utils/permissions.ts.
 ADMIN_EXTRA = ALL
-MEMBER_EXTRA = frozenset({SALES_CREATE})
+MEMBER_EXTRA = frozenset({SALES_CREATE, ORDERS_READ, ORDERS_DELIVER})
 
 # Permisos que el rol local suma a un org:member de Clerk. Nunca incluye
 # administración de miembros: eso sigue siendo exclusivo de org:admin.
-ENCARGADO_EXTRA = frozenset({PRODUCTS_MANAGE, PRICES_EDIT, EXPORT_REGISTER, SALES_CREATE, SALES_READ, CLOSURES_MANAGE})
+ENCARGADO_EXTRA = frozenset({PRODUCTS_MANAGE, PRICES_EDIT, EXPORT_REGISTER, SALES_CREATE, SALES_READ, CLOSURES_MANAGE, ORDERS_READ, ORDERS_DELIVER})
 
 ROLE_EXTRAS = {
     ADMIN_ROLE: ADMIN_EXTRA,

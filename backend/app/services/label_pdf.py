@@ -286,8 +286,11 @@ def _draw_label(
     pdf.restoreState()
 
 
-def build_labels_pdf(products: list[LabelProduct]) -> LabelPdfResult:
-    """Genera un A4 vertical con matriz fija de 3 × 8 por página."""
+def partition_printable(products: list[LabelProduct]) -> tuple[list[LabelProduct], list[LabelWarning]]:
+    """Separa, sin renderizar, los productos con código representable.
+
+    Permite persistir el snapshot de un lote antes de generar el PDF: el lote
+    contiene exactamente lo que build_labels_pdf dibujará."""
     valid_products: list[LabelProduct] = []
     warnings: list[LabelWarning] = []
     for product in products:
@@ -301,7 +304,12 @@ def build_labels_pdf(products: list[LabelProduct]) -> LabelPdfResult:
             )
             continue
         valid_products.append(product)
+    return valid_products, warnings
 
+
+def build_labels_pdf(products: list[LabelProduct]) -> LabelPdfResult:
+    """Genera un A4 vertical con matriz fija de 3 × 8 por página."""
+    valid_products, warnings = partition_printable(products)
     if not valid_products:
         return LabelPdfResult(b"", [], warnings)
 

@@ -164,7 +164,7 @@ def test_printing_flows_read_price_without_modifying_it() -> None:
         assert product.price == Decimal("1234.56")
 
         set_print_status(
-            ProductPrintStatusUpdate(product_ids=[product.id], printed=True),
+            ProductPrintStatusUpdate(products=[{"id": product.id, "expected_label_version": product.label_version}], printed=True),
             db,
             ADMIN_A,
         )

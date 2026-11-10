@@ -27,6 +27,20 @@ class Product(Base):
             "barcode",
             unique=True,
         ),
+        # Listados paginados con orden estable (migración 0012_growth_indexes).
+        Index("ix_products_org_updated", "organization_id", "last_updated", "id"),
+        Index("ix_products_org_name", "organization_id", "name", "id"),
+        Index("ix_products_org_price", "organization_id", "price", "id"),
+        Index(
+            "ix_products_org_pending_updated",
+            "organization_id",
+            "last_updated",
+            "id",
+            postgresql_where=text(
+                "printed_at IS NULL OR printed_label_version IS NULL "
+                "OR printed_label_version <> label_version"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)

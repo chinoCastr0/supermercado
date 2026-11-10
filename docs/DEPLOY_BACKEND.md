@@ -1,5 +1,15 @@
 # Backend en un VPS Ubuntu 24.04
 
+**Actualización 10/11/2026:** ver [VALIDACION_DESPLIEGUE.md](VALIDACION_DESPLIEGUE.md)
+para el gate CI, `/health/live` y `/health/ready`, actualización PWA y secuencia
+de release. `/health` sólo comprueba el proceso; usar readiness para disponibilidad.
+Los comandos de esta guía son instrucciones para un despliegue posterior autorizado.
+
+**Actualización 05/11/2026:** para evolución del esquema rige
+[MIGRACIONES.md](MIGRACIONES.md). Migrar y verificar antes de iniciar la API;
+el arranque ya no crea tablas ni columnas. El runbook de organizaciones del
+16/10 que aparece más abajo es un registro histórico, no el procedimiento actual.
+
 Para el despliegue actual de `api.supermercado.leacastro.dev`, seguir
 [VPS COMMANDS](VPS_COMMANDS.md): incluye la auditoría, la secuencia completa,
 resultados esperados y diagnóstico por falla. Esa secuencia arranca el contenedor
@@ -382,7 +392,7 @@ En desarrollo el límite de miembros por organización es 5, y en producción 20
 ampliarlo con `clerk config patch` si hace falta. Con Billing deshabilitado los
 permisos no dependen de Features.
 
-### Runbook: migración de datos en el VPS
+### Runbook histórico: migración de datos en el VPS (no reejecutar)
 
 **Ejecutado en producción el 2026-10-16.**
 
@@ -468,11 +478,9 @@ En ambos casos, revertir también el frontend.
 ## Puntos a revisar
 
 - Completar «Nginx y HTTPS», incluido el bootstrap y cron de recarga del proxy.
-- app.main ejecuta initialize_database al importar: crea tablas y agrega columnas.
-  Hacer respaldo y revisar compatibilidad del esquema antes de arrancar. Se usa un
-  único proceso Uvicorn para evitar DDL concurrente durante este arranque.
-- Revisar las migraciones existentes antes de aplicar cualquiera manualmente;
-  no se ejecutan scripts destructivos ni migraciones SQL automáticamente aquí.
+- El lifespan de app.main valida versión y esquema en sólo lectura. Aplicar
+  Alembic explícitamente según MIGRACIONES.md antes de iniciar workers.
+- No ejecutar los SQL históricos ni los scripts retirados como migraciones.
 - No publicar PostgreSQL mediante archivos Compose adicionales o reglas externas.
 - Verificar build en el VPS: los paquetes están fijados, pero la imagen base usa
   un tag actualizable. Registrar el digest de una imagen probada para rollback.

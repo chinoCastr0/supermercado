@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { OrganizationSwitcher, UserButton } from "@clerk/react";
 import { usePermissions } from "../hooks/usePermissions";
 
-export type AppView = "productos" | "faltantes" | "equipo" | "caja";
+export type AppView = "productos" | "faltantes" | "equipo" | "caja" | "pedidos";
 
 type Props = {
   children: ReactNode;
@@ -28,7 +28,7 @@ export function Layout({
   onImport,
   onRefresh,
 }: Props) {
-  const { canManageProducts, canReadProducts, canCreateSales, isAdmin } = usePermissions();
+  const { canManageProducts, canReadProducts, canCreateSales, canReadOrders, isAdmin } = usePermissions();
   return (
     <div className="app-shell">
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
@@ -39,6 +39,7 @@ export function Layout({
         </div>
         <p className="nav-caption">Espacio de trabajo</p>
         <nav aria-label="Navegación principal">
+          {canReadOrders && <button className={`nav-item ${view === "pedidos" ? "active" : ""}`} type="button" aria-current={view === "pedidos" ? "page" : undefined} onClick={() => onNavigate("pedidos")}><span><Icon name="list" /></span> Pedidos</button>}
           {(canReadProducts || canCreateSales) && <button
             className={`nav-item ${view === "caja" ? "active" : ""}`}
             type="button" aria-current={view === "caja" ? "page" : undefined}
@@ -89,7 +90,7 @@ export function Layout({
             <span>Supermercado</span>
           </div>
           <div className="topbar-title">
-            {view === "caja" ? "Caja" : view === "faltantes"
+            {view === "pedidos" ? "Pedidos" : view === "caja" ? "Caja" : view === "faltantes"
               ? "Faltantes"
               : view === "equipo"
                 ? "Equipo"

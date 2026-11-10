@@ -5,6 +5,8 @@ Documentación técnica de la revisión del código:
 - [Auditoría y errores prioritarios](docs/AUDITORIA.md).
 - [Arquitectura, optimización y preservación](docs/MANTENIMIENTO.md).
 - [Mapa completo de archivos y verificaciones](docs/MAPA_CODIGO.md).
+- [CI, pruebas de navegador y preparación de despliegues](docs/VALIDACION_DESPLIEGUE.md).
+- [Estado consolidado del saneamiento](docs/PLAN_SANEAMIENTO.md).
 
 Aplicación web para administrar el catálogo de un supermercado, importar listas
 de precios sin degradar información existente, generar carteles de góndola y
@@ -298,7 +300,9 @@ docker compose exec database psql -U admin -d supermercado -c "ALTER ROLE admin 
 
 y actualizar el mismo valor en ambos `.env`.
 
-### 5. Iniciar FastAPI
+### 5. Migrar explícitamente e iniciar FastAPI
+
+Antes del primer arranque y de cada actualización, seguir [Base de datos y migraciones](#base-de-datos-y-migraciones). El arranque no aplica migraciones.
 
 ```powershell
 cd backend
@@ -345,9 +349,11 @@ no se define, el frontend utiliza `/api`.
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Referencia local | Alternativa documentada en `.env.example`; el código actual requiere `DATABASE_URL`. |
 | `VITE_API_URL` | Frontend/build | URL base de FastAPI; valor implícito `/api`. |
 
-No hay autenticación ni autorización implementadas en el código fuente actual.
-CORS no reemplaza esos controles. No debe exponerse la aplicación públicamente
-sin agregar autenticación, HTTPS, gestión de secretos y una política de acceso.
+La aplicación usa sesiones Clerk, organización activa y permisos verificados
+en el backend. `TenantStore` limita el acceso a los datos de esa organización.
+El frontend requiere `VITE_CLERK_PUBLISHABLE_KEY`; el backend requiere
+`CLERK_SECRET_KEY`. CORS no sustituye autenticación ni permisos. El harness
+de navegador está separado de producción y no utiliza claves reales.
 
 ## Importación de productos
 
@@ -381,8 +387,9 @@ Detalles relevantes:
 - Para un producto nuevo se validan y cargan todos los campos disponibles.
 - Para uno existente sólo se evalúa si el precio es mayor; ningún otro dato del
   archivo se copia.
-- La selección de existentes se realiza con bloqueo de fila para evitar carreras
-  entre importaciones concurrentes.
+- La selección de existentes se realiza con bloqueo de fila, en el orden global
+  por id que usan también las operaciones masivas (ver docs/RENDIMIENTO.md). Un
+  interbloqueo o bloqueo no disponible responde 409 `lock_conflict` sin cambios.
 - La respuesta informa nuevos, existentes encontrados, precios aumentados,
   barcodes cuyo precio menor fue preservado y filas omitidas sin barcode.
 
@@ -390,7 +397,7 @@ Detalles relevantes:
 
 El catálogo no distingue productos por actividad. Antes de iniciar esta versión
 sobre una base existente, retirá la columna obsoleta con la migración explícita
-`backend/migrations/20260912_remove_product_activity.sql` (ver abajo).
+versionada de [MIGRACIONES.md](docs/MIGRACIONES.md) (ver abajo).
 El startup ya no elimina esa columna; se conservan todos los productos.
 
 El buscador principal consulta `GET /products?search=...` después de 300 ms sin
@@ -448,6 +455,47 @@ confirmación compara `label_version` contra la versión capturada: los producto
 modificados o eliminados posteriormente se informan y no se marcan por error
 como impresos.
 
+### Marcado manual y selecciones
+
+`PUT /labels/status` recibe las versiones de cartel que vio el operador:
+
+```json
+{
+  "products": [{ "id": 123, "expected_label_version": 4 }],
+  "printed": true
+}
+```
+
+La selección manual es **atómica: todos o ninguno**, tanto para marcar impreso
+como para volver a pendiente. El servidor bloquea los productos de la organización
+en orden de ID, verifica todas las versiones y recién entonces modifica el estado
+en esa misma transacción. Se compara `label_version`, no la revisión general.
+
+- Éxito: 200 `{ "updated_count": n }`.
+- Algún contenido cambió: 409 con `detail.code = "label_version_conflict"`,
+  mensaje y `conflicts` con ID, versión esperada y versión actual.
+- Algún producto fue eliminado o no pertenece a la organización: 404 con
+  `detail.code = "label_products_missing"` y `missing_product_ids`. Ambos casos
+  son indistinguibles; no se exponen datos de otra organización. Si además hay
+  versiones obsoletas, tiene prioridad este 404.
+- IDs repetidos, versiones ausentes/no positivas o el contrato anterior con
+  `product_ids`: 422. Se admiten entre 1 y 20.000 productos únicos.
+
+Ante 409/404 no cambia ningún cartel. La interfaz conserva la selección, muestra
+el mensaje y exige recargar y revisar antes de volver a confirmar. No reemplaza
+versiones ni reintenta automáticamente. Un marcado con la versión todavía vigente
+puede repetirse; actualiza la fecha del marcado sin cambiar el contenido ni sus
+versiones. Un cambio posterior de contenido vuelve a dejar el cartel pendiente.
+
+Esto no cambia la confirmación **por lote**: sigue usando las versiones de sus
+snapshots y confirma las coincidencias, informando modificados y ausentes por
+separado; desde el 07/11/2026 compara bajo bloqueo (lote y productos por id).
+La selección puede abarcar varias páginas; «Seleccionar todos los pendientes» es
+una selección por filtro que sólo genera carteles y la resuelve el servidor
+(contrato en docs/RENDIMIENTO.md). No necesita versiones enviadas por el cliente. No se requiere migración
+de esquema para el marcado manual; actualizar frontend y backend conjuntamente,
+porque los clientes anteriores reciben 422. No se desplegó en esta tarea.
+
 ## Exportación `PRESUR1.DAT`
 
 Se exportan únicamente productos. El archivo contiene exactamente
@@ -484,8 +532,13 @@ Para regenerar los iconos:
 .\scripts\generate-pwa-icons.ps1
 ```
 
-El service worker ofrece el shell básico sin conexión. Los datos del inventario
-siguen requiriendo acceso a la API y a PostgreSQL.
+`npm run build` genera un service worker identificado por el contenido del build.
+Instala HTML y todos sus recursos (incluidos chunks diferidos) como una sola
+versión. Si falla una descarga, conserva la anterior. La nueva versión espera
+que se cierren las pestañas anteriores: no recarga formularios ni borra borradores.
+Terminá las operaciones antes de cerrar las pestañas; sessionStorage no conserva
+ventas al cerrar definitivamente una pestaña. Los datos de negocio y la sesión
+Clerk requieren red; el shell offline no equivale a una caja offline.
 
 ## API HTTP
 
@@ -494,8 +547,10 @@ Vite.
 
 | Método | Ruta | Función |
 | --- | --- | --- |
-| `GET` | `/health` | Disponibilidad del backend. |
-| `GET` | `/products` | Lista/busca; acepta `search`, `print_status`, `skip` y `limit`. |
+| `GET` | `/health`, `/health/live` | Proceso vivo, sin consultar dependencias. |
+| `GET` | `/health/ready` | Conexión PostgreSQL y revisión Alembic esperada; 503 genérico ante fallo. |
+| `GET` | `/products` | Búsqueda acotada (máx. 500) por relevancia; acepta `search`, `print_status`, `skip` y `limit`. |
+| `GET` | `/products/page` | Página ordenada en servidor con `total` e indicadores del filtro completo (`page`, `page_size`, `sort`, `print_status`, `search`). |
 | `POST` | `/products` | Crea un producto y su primer evento de precio. |
 | `GET` | `/products/by-barcode?barcode=...` | Busca el barcode textual exacto. |
 | `GET` | `/products/{id}` | Obtiene un producto. |
@@ -508,7 +563,7 @@ Vite.
 | `GET` | `/products/export/register` | Descarga `PRESUR1.DAT`. |
 | `GET` | `/labels/pending-count` | Cuenta carteles pendientes. |
 | `PUT` | `/labels/status` | Marca productos impresos o pendientes. |
-| `POST` | `/labels/generate` | Genera PDF y lote inmutable. |
+| `POST` | `/labels/generate` | Persiste el lote (snapshot) y luego genera el PDF; acepta `product_ids` o `selection` por filtro. |
 | `GET` | `/labels/batches/{id}/pdf` | Reimprime desde el snapshot. |
 | `POST` | `/labels/batches/{id}/confirm` | Confirma las versiones aún vigentes. |
 | `GET` | `/missing-products` | Lista faltantes; acepta `search`, `status`, `skip` y `limit`. |
@@ -520,64 +575,24 @@ Los contratos ejecutables y ejemplos están en `/docs` y `/openapi.json`.
 
 ## Base de datos y migraciones
 
-Al importar `app.main`, `initialize_database()` crea tablas faltantes y agrega de
-forma idempotente columnas necesarias para instalaciones anteriores. Esta
-estrategia facilita una instalación única; no sustituye un sistema de migraciones
-coordinadas cuando existen varios servidores desplegando en paralelo.
+Alembic es el único mecanismo de evolución. El arranque de la API verifica
+revisión y esquema sin crear tablas ni ejecutar ALTER. Una base sin versión,
+pendiente o incompatible no arranca; no se marca como actualizada sin inspección.
 
-Migraciones de referencia:
-
-- `backend/migrations/20260827_add_label_printing.sql`: versiones y lotes.
-- `backend/migrations/20260904_price_integrity.sql`: revisión, snapshots e
-  historial de precios.
-- `backend/migrations/20260910_add_missing_products.sql`: tabla `missing_products`
-  para la lista de faltantes (aditiva; no toca `products`).
-
-Se conservan migraciones SQL planas, sin un runner automático único.
-La retirada de actividad sigue siendo idempotente (`DROP COLUMN IF EXISTS`).
-Se aplica una vez antes de arrancar workers, con el script independiente que
-lee ese SQL y verifica la ausencia de la columna dentro de la transacción:
+Antes de iniciar la API, con backup/restauración verificados y escritores detenidos:
 
 ```powershell
 cd backend
-$env:PYTHONPATH="."
-.\.venv\Scripts\python.exe scripts\remove_product_activity.py
+.\.venv\Scripts\python.exe -m scripts.migrate_database check
+.\.venv\Scripts\python.exe -m scripts.migrate_database upgrade --dry-run
+.\.venv\Scripts\python.exe -m scripts.migrate_database upgrade
+.\.venv\Scripts\python.exe -m scripts.migrate_database check
 ```
 
-Para faltantes se agregó `20260912_unique_pending_missing_products.sql` como
-migración separada: también actualiza bases donde la tabla ya fue creada por
-startup. Primero aplicar la migración de tabla, luego el índice (desde la raíz,
-con DATABASE_URL de PostgreSQL configurada para psql):
-
-```powershell
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f backend/migrations/20260910_add_missing_products.sql
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f backend/migrations/20260912_unique_pending_missing_products.sql
-```
-
-Usar una URL `postgresql://`, sin el sufijo de driver de SQLAlchemy.
-Ejecutar con escrituras detenidas antes del despliegue. Si existen dos pendientes
-para el mismo product_id, el índice falla: revisarlos y resolverlos manualmente;
-la migración no elimina ni combina datos. Ambos comandos son repetibles.
-No basta con create_all para agregar el índice a una tabla existente.
-
-Para aplicar y verificar el esquema de integridad sin modificar precios:
-
-```powershell
-cd backend
-$env:PYTHONPATH="."
-.\.venv\Scripts\python.exe scripts\apply_price_integrity_schema.py
-```
-
-El script toma antes y después la cantidad, suma y fingerprint de los precios y
-falla si alguno cambia.
-
-Antes de cualquier cambio masivo o despliegue:
-
-1. Crear un backup de PostgreSQL.
-2. Verificar que el backup pueda restaurarse.
-3. Ejecutar la migración en un entorno de prueba.
-4. Ejecutar las suites automatizadas.
-5. Recién entonces desplegar.
+Bases pre-organizaciones con datos requieren además `--organization-id org_...`
+explícito en upgrade. No usar SQL planos ni los scripts de migración retirados.
+Consultar [MIGRACIONES.md](docs/MIGRACIONES.md) para estados reconocidos, configuración,
+PostgreSQL descartable, backup, ejecución, verificación y recuperación ante fallos.
 
 ## Pruebas y calidad
 
@@ -594,11 +609,17 @@ Backend:
 ```powershell
 cd backend
 $env:PYTHONPATH="."
+$env:PYTHON_DOTENV_DISABLED='1'
+$env:POSTGRES_HOST=''
+$env:DATABASE_URL='sqlite:///:memory:'
+$env:CLERK_SECRET_KEY='sk_test_fake_offline'
+$env:TEST_POSTGRES_URL=''
 .\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-La línea base al documentar este estado es de 61 pruebas backend y 9 pruebas
-frontend. Se cubren dinero decimal, importación, preservación de campos,
+Este comando omite PostgreSQL. Para verificar migraciones, usar la instancia
+descartable y los flags de [MIGRACIONES.md](docs/MIGRACIONES.md), que también
+registra los resultados actuales. Se cubren dinero decimal, importación, preservación de campos,
 concurrencia, operaciones masivas, historial, barcode, PDFs, snapshots,
 confirmación de lotes y exportación binaria.
 
@@ -609,7 +630,7 @@ Ejecutar desde `backend` con `PYTHONPATH=.`:
 | Script | Propósito | ¿Escribe datos? |
 | --- | --- | --- |
 | `scripts/audit_price_database.py` | Inspecciona tipo de columna, tablas, vistas, triggers y rules. | No. |
-| `scripts/apply_price_integrity_schema.py` | Aplica esquema aditivo y comprueba que ningún precio cambie. | Sólo esquema. |
+| `scripts/migrate_database.py` | Verifica/adopta/migra mediante Alembic; ver MIGRACIONES.md. | `check`: no; `upgrade`: esquema y backfill explícito de organización. |
 | `scripts/trace_price_transaction.py` | Traza un decimal por API y DB. | Inserta temporalmente y revierte. |
 | `scripts/verify_business_price_flow.py` | Verifica 5300 → 7000 y rechazo de 6000, campos intactos y reimpresión. | Inserta temporalmente y revierte. |
 | `scripts/generate_sample_labels.py` | Genera un PDF de muestra. | Sólo archivo de salida. |

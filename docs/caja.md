@@ -23,17 +23,29 @@ closureSummary calcula subtotales, total y diferencia con dinero exacto. «Falta
 
 Hay un único cierre por organización y fecha. Guardar conserva un borrador editable; confirmar guarda el total de ventas de ese momento y bloquea los importes. Ventas posteriores no alteran la foto confirmada. Un admin puede reabrirlo; la próxima confirmación toma una nueva foto. Recargar descarta cambios locales tras confirmación del usuario.
 
+### Revisiones y confirmación atómica
+
+Cada cierre tiene `revision`; la API informa 0 si todavía no existe. Guardar, confirmar y reabrir envían la revisión que vio el operador y cada uno la incrementa. Confirmar ya no depende de un guardado previo: envía los importes que el operador revisó y el servidor, en una única transacción con la fila bloqueada, verifica la revisión, guarda esos importes, toma la foto de ventas y congela. Si otro usuario guardó, confirmó o reabrió entre la carga y la acción, responde 409 `revision_conflict` sin cambios, con el cierre vigente en `current`.
+
+Reintentos: repetir una confirmación con la misma revisión esperada y los mismos importes, cuando esa confirmación fue la única escritura posterior, devuelve el cierre ya confirmado sin otra foto ni otra revisión. Repetir una reapertura ya aplicada devuelve el borrador reabierto. Creación simultánea con revisión 0: la unicidad (organización, fecha) deja una sola y la otra recibe el mismo 409.
+
+Ante un conflicto la pantalla conserva los importes locales, los compara por grupo con los actuales y ofrece descartarlos (cargar lo actual) o, si el cierre sigue en borrador, mantenerlos sobre la revisión actual para revisar y volver a guardar o confirmar. Guardar y confirmar quedan deshabilitados hasta decidir. La confirmación pide aceptar el total de caja que se enviará.
+
+La foto de ventas sigue siendo la del momento de confirmar, como antes: la confirmación no exige que el total de ventas del sistema sea el que el operador vio en pantalla.
+
 ## API y persistencia
 
 - POST /sales: transacción de venta y detalle, unicidad (organization_id, client_id), recálculo de subtotales/total/pago/vuelto y validación del producto con get_owned.
-- GET /sales?date=YYYY-MM-DD: ventas y total del día de la organización. Sin fecha usa America/Argentina/Buenos_Aires.
-- GET y PUT /cash-closures/{date}: consulta y guardado del borrador.
-- POST /cash-closures/{date}/confirm: confirma el borrador guardado.
-- POST /cash-closures/{date}/reopen: exclusivo de org:admin.
+- GET /sales?date=YYYY-MM-DD&page=1&page_size=50: `total` y `count` del día completo (SUM/COUNT en SQL) y la página pedida de ventas con su detalle (1–200 por página, más recientes primero). Sin fecha usa America/Argentina/Buenos_Aires. El total de ventas de los cierres también se calcula con SUM en SQL (07/11/2026, ver RENDIMIENTO.md).
+- GET /cash-closures/{date}: consulta, incluida `revision` (0 si no existe).
+- PUT /cash-closures/{date}: `{ amounts, expected_revision }`; guarda el borrador.
+- POST /cash-closures/{date}/confirm: `{ amounts, expected_revision }`; guarda y confirma esos importes atómicamente.
+- POST /cash-closures/{date}/reopen: `{ expected_revision }`; exclusivo de org:admin.
+- GET /cash-closures/{date}/history?after_revision=0&limit=100: fotografías históricas, con el mismo permiso `org:closures:manage` de la consulta actual.
 - Las consultas de cierre filtran por organización y fecha; las escrituras usan bloqueo de fila. Crear simultáneamente el mismo cierre devuelve un conflicto recuperable.
 - sales y sale_items guardan Decimal/Numeric(12,2). El detalle mantiene nombre/código históricos y precio enviado; nunca consulta precios nuevos para reescribir ventas previas.
 - cash_closures guarda grupos JSON validados con strings decimales (consultables en PostgreSQL), total contado y total del sistema. No se usan números float en contratos ni cálculos de negocio.
-- Migración aditiva: backend/migrations/20261017_add_sales_cash_closures.sql. No se aplicó a producción en esta tarea.
+- Migración versionada: Alembic `0004_cash` (tabla), `0007_revisions` (columna `revision`) y `0010_closure_history` (eventos), mediante [MIGRACIONES.md](MIGRACIONES.md). El SQL de 20261017 se conserva como antecedente; no ejecutarlo manualmente. No se aplicó a producción en esta tarea.
 
 ## Permisos
 
@@ -71,3 +83,51 @@ Se aplican a Productos, Faltantes, Equipo, Caja y modales. El calculador deja de
 - Backend: 176 pruebas aprobadas; suite con SQLite, incluyendo admin de organización nueva y empleado vendiendo sin permisos Clerk, empleado sin historial/cierre, encargado con cierre pero sin reapertura, idempotencia, aislamiento y snapshots.
 - La suite backend omite 5 pruebas que requieren configuración adicional; no se verificó la migración ni concurrencia real contra PostgreSQL.
 - **No verificado visualmente:** capturas antes/después a 375, 768, 1050 y 1440 px en claro y oscuro. El inventario de la herramienta devuelve apps y browsers vacíos; no se generaron capturas ni se certifica ausencia de desbordes. Tampoco se verificaron cámara/lector físicos ni una sesión autenticada de producción. Los comandos de diagnóstico/despliegue están en docs/VPS_COMMANDS.md y requieren autorización antes de ejecutarlos en producción.
+
+## Fotografías de confirmación y reapertura (07/11/2026)
+
+`cash_closures` sigue siendo el estado actual, con una fila por organización y
+fecha. `cash_closure_events` es un historial separado: cada confirmación agrega
+un evento `confirmed` con grupos de importes, total contado, total del sistema,
+diferencia, estado, fecha de confirmación y revisión resultante. Actor y fecha del
+evento provienen del servidor, no del payload. La fotografía JSON es independiente
+del borrador mutable y utiliza importes decimales como strings.
+
+Reabrir agrega un evento `reopened` y deja la fila actual en borrador; no borra ni
+actualiza ninguna fotografía anterior. Su snapshot registra el estado reabierto
+con los totales guardados de la confirmación anterior, sin recalcular ventas. La
+respuesta habitual del borrador sí muestra las ventas actuales, como antes.
+Guardar un borrador no crea eventos de confirmación: puede haber saltos entre las
+revisiones del historial. La próxima confirmación toma otra foto independiente.
+
+Estado y evento se confirman en la misma transacción, bajo el bloqueo/revisión
+existente. La unicidad `(organization_id, date, revision)` impide dos eventos de
+la misma transición. Los reintentos reconocidos no agregan eventos ni revisiones.
+Para reconocer un reintento de reapertura ahora se comprueba el evento `reopened`;
+un simple guardado de borrador no puede confundirse con una reapertura exitosa.
+No existen endpoints para editar o borrar eventos. La inmutabilidad corresponde a
+las operaciones de la aplicación; no protege contra un administrador con SQL directo.
+
+La consulta de historial exige `org:closures:manage`, igual que el cierre actual:
+admin y encargado pueden inspeccionarlo; sólo admin puede reabrir. Siempre filtra
+organización autenticada y fecha. Devuelve una lista ordenada por revisión, paginada
+con `after_revision` exclusivo (0 inicialmente) y `limit` entre 1 y 500 (100 por
+defecto). Sin eventos responde `[]`, también si sólo hay datos de otra organización.
+Cada elemento incluye `id`, `kind`, `actor_id`, `occurred_at`, `revision`, `snapshot`.
+No escribe ni bloquea filas. La pantalla permite desplegar cada fotografía y cargar
+más; al cambiar fecha o revisión actual vuelve a consultar el historial solicitado.
+Los contratos existentes de guardar, confirmar, reabrir y leer el actual se conservan.
+
+La migración `0010_closure_history` guarda un evento `legacy` por cierre existente,
+confirmado o borrador. Es sólo el estado encontrado al migrar: actor desconocido,
+fecha del evento igual a la migración; conserva `confirmed_at` si aún existe. No
+lo presenta como una confirmación nueva ni reconstruye confirmaciones/reaperturas
+perdidas. Un borrador legado no permite inferir cuántas veces fue confirmado.
+
+Validación local: 28 pruebas focalizadas de caja/historial aprobadas; suite completa
+sin PostgreSQL: 244 aprobadas, 69 omitidas y 14 subtests aprobados. Frontend: 96
+aprobadas; lint y build correctos. La comparación de fecha del test SQLite reconoce
+que ese motor pierde la zona horaria al recargar; la comparación exacta se exige en
+las pruebas PostgreSQL. Docker no pudo iniciar (también confirmado por el usuario):
+no se ejecutaron migración ni concurrencia reales. No se probó la pantalla en un
+navegador real. Ver MIGRACIONES.md y PLAN_SANEAMIENTO.md antes de desplegar.

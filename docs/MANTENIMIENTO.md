@@ -6,6 +6,10 @@ automáticamente en esta entrega.
 
 ## Arquitectura recomendada
 
+Extracciones implementadas el 07/11/2026, con contratos y pruebas:
+[Desacoplamiento de módulos](DESACOPLAMIENTO.md). Las propuestas siguientes
+siguen siendo una guía; no describen todas las capas como ya implementadas.
+
 Un monolito modular permite conservar transacciones locales y desplegar una API.
 Separar módulos de catálogo, precios/importación, carteles y caja, con límites
 internos explícitos. No hay evidencia de volumen/equipos independientes que
@@ -112,10 +116,11 @@ silenciosamente para lograr que una migración pase.
 Clerk es la fuente de verdad de organizaciones, miembros y roles; la base
 sólo guarda `organization_id` en cada fila. Reglas para mantener el aislamiento:
 
-- **Toda consulta nueva** filtra por `ctx.org_id`. Las búsquedas por id usan
-  `app.tenancy.get_owned`. Toda fila nueva recibe `organization_id=ctx.org_id`,
-  nunca un valor del body. Agregar un caso a `test_organization_isolation.py`
-  por cada endpoint nuevo.
+- **Todo endpoint nuevo** recibe `TenantStore` mediante `get_tenant_db`. Usar
+  `db.select`, `db.get` y las escrituras del repositorio; no Session/engine/SQL
+  directo. La organización sale del contexto autenticado, nunca del body.
+  Agregar pruebas negativas A/B y seguir [AISLAMIENTO.md](AISLAMIENTO.md), que
+  inventaría operaciones, relaciones, excepciones administrativas y límites.
 - **Permiso nuevo:** crearlo en Clerk, tanto en desarrollo como en producción.
   Asignarlo a los roles que correspondan. Agregarlo a `backend/app/permissions.py`
   y a `src/utils/permissions.ts`, y actualizar la tabla de

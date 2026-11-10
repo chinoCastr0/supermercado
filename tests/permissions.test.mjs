@@ -38,6 +38,8 @@ test("los permisos coinciden con los creados en Clerk y en el backend", () => {
     "org:export:register",
     "org:labels:print",
     "org:missing:manage",
+    "org:orders:deliver",
+    "org:orders:read",
     "org:prices:edit",
     "org:products:manage",
     "org:products:read",
@@ -49,6 +51,7 @@ test("los permisos coinciden con los creados en Clerk y en el backend", () => {
 test("el empleado lee, imprime y anota faltantes, pero no cambia precios ni borra", () => {
   assert.deepEqual(capabilitiesOf("member"), {
     canCreateSales: true, canReadSales: true, canManageClosures: false,
+    canReadOrders: false, canDeliverOrders: false,
     canReadProducts: true,
     canManageProducts: false,
     canEditPrices: false,
@@ -122,6 +125,8 @@ test("el encargado local suma permisos a los del token de Clerk", () => {
     PERMISSIONS.pricesEdit,
     PERMISSIONS.exportRegister,
     PERMISSIONS.closuresManage,
+    PERMISSIONS.ordersRead,
+    PERMISSIONS.ordersDeliver,
   ];
   const encargado = capabilitiesFrom(mergedHas(memberToken, serverPermissions));
   assert.ok(Object.values(encargado).every(Boolean));
@@ -165,5 +170,5 @@ test("sin rol no se conservan capacidades de una sesión anterior", () => {
 test("permisos explícitos y extras por rol se unen sin perder permisos existentes", () => {
   const has = effectivePermissions("org:member", (p) => p === PERMISSIONS.productsRead, [PERMISSIONS.labelsPrint]);
   for (const key of [PERMISSIONS.productsRead, PERMISSIONS.labelsPrint, PERMISSIONS.salesCreate]) assert.equal(has(key), true);
-  assert.deepEqual(ROLE_EXTRAS["org:member"], [PERMISSIONS.salesCreate]);
+  assert.deepEqual(ROLE_EXTRAS["org:member"], [PERMISSIONS.salesCreate, PERMISSIONS.ordersRead, PERMISSIONS.ordersDeliver]);
 });

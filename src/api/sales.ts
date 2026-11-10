@@ -1,13 +1,15 @@
 /** HTTP de ventas; el servidor calcula y devuelve importes como strings. */
-import { API_URL, authFetch, readError, request } from "./products";
+import { API_URL, authFetch, readError, request } from "./http";
 import type { CashSale } from "../utils/cashRegister";
 import { normalizeMoneyInput } from "../utils/money";
 export type SaleItem = { kind: "product" | "manual"; product_id: number | null; name: string; barcode: string; price: string; quantity: number; subtotal: string };
 export type Sale = { id: number; client_id: string; cashier: string; date: string; created_at: string; total: string; paid: string; change: string; items: SaleItem[] };
-export type SalesDay = { date: string; total: string; sales: Sale[] };
+/** total y count describen el día completo; sales es sólo la página pedida. */
+export type SalesDay = { date: string; total: string; count: number; page: number; page_size: number; sales: Sale[] };
 export class SaleRejectedError extends Error {}
 export const salesApi = {
-  list: (date?: string) => request<SalesDay>(`/sales${date ? `?date=${date}` : ""}`),
+  list: (date?: string, page = 1, pageSize = 50) =>
+    request<SalesDay>(`/sales?${new URLSearchParams({ ...(date ? { date } : {}), page: String(page), page_size: String(pageSize) })}`),
   create: async (sale: CashSale): Promise<Sale> => {
     const response = await authFetch(API_URL + "/sales", {
     method: "POST", headers: { "Content-Type": "application/json" },
