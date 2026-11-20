@@ -159,7 +159,7 @@ de recuperación y comprobar catálogo, historial, lotes y secuencias.
 [database.py](../backend/app/database.py) inspecciona columnas y ejecuta ALTER
 sin historial de revisiones. Dos procesos pueden decidir agregar la misma columna.
 `create_all` no transforma tipos o restricciones de tablas existentes.
-En [apply_price_integrity_schema.py](../backend/scripts/apply_price_integrity_schema.py),
+En el antiguo comando `apply_price_integrity_schema.py` (retirado),
 la comparación de huellas ocurre después de confirmar DDL: lanzar una excepción
 no revierte lo hecho. Escrituras concurrentes pueden cambiar la huella sin que
 la migración haya modificado precios.

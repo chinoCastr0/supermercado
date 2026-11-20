@@ -60,3 +60,6 @@ id_dsa*
 *.njsproj
 *.sln
 *.sw?
+
+# PDFs generados por los scripts de muestras.
+/output/pdf/

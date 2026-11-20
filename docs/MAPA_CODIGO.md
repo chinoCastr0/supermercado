@@ -129,7 +129,6 @@ las regresiones: reproduce defectos actuales, no exige perpetuarlos.
 | --- | --- |
 | `backend/scripts/audit_edge_cases.py` | Nuevo diagnóstico: datos sintéticos y SQLite en memoria, salida JSON |
 | `backend/scripts/audit_price_database.py` | Lectura de metadata/triggers/reglas de la base configurada |
-| `backend/scripts/apply_price_integrity_schema.py` | CLI retirado; importar no escribe; remite al runner Alembic |
 | `backend/scripts/trace_price_transaction.py` | Ensayo con rollback de filas; puede consumir secuencias |
 | `backend/scripts/verify_business_price_flow.py` | Escenario 5300/7000/6000 y PDF; rollback y mensajes de diagnóstico |
 | `backend/scripts/generate_price_trace_pdf.py` | Ejemplos persistidos en SQLite y sobrescritura del PDF indicado |
