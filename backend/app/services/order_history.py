@@ -24,7 +24,7 @@ def record(db, row, actor_id, kind, before, changes=None):
     db = for_org(db, row.organization_id)
     db.flush()
     sequence = db.scalar(db.select(func.max(OrderEvent.sequence)).where(
-        OrderEvent.organization_id == row.organization_id, OrderEvent.order_id == row.id)) or 0
+        OrderEvent.order_id == row.id)) or 0
     event = OrderEvent(organization_id=row.organization_id, order_id=row.id,
                        sequence=sequence + 1, kind=kind, changes=changes or [kind],
                        actor_id=actor_id, before=before, after=snapshot(row))

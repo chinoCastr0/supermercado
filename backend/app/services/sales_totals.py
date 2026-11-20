@@ -22,7 +22,7 @@ def day_totals(db: TenantStore, org: str, date: Date) -> tuple[Decimal, int]:
     """Suma y cantidad del día en SQL: no hidrata ventas ni su detalle."""
     db = for_org(db, org)
     total, count = db.execute(db.select(func.coalesce(func.sum(Sale.total), 0), func.count(Sale.id))
-                              .where(Sale.organization_id == org, Sale.date == date)).one()
+                              .where(Sale.date == date)).one()
     return Decimal(total).quantize(Decimal("0.01")), int(count)
 
 def sales_total(db: TenantStore, org: str, date: Date):

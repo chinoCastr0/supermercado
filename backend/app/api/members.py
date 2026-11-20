@@ -118,7 +118,7 @@ def _response(member: ClerkMember, local_role: str | None, ctx: AuthContext) -> 
 
 def _local_roles(db: TenantStore, organization_id: str) -> dict[str, str]:
     db = for_org(db, organization_id)
-    rows = db.scalars(db.select(MemberRole).where(MemberRole.organization_id == organization_id))
+    rows = db.scalars(db.select(MemberRole))
     return {row.user_id: row.role for row in rows}
 
 
@@ -129,7 +129,6 @@ def _forget_former_members(db: TenantStore, organization_id: str, current: Itera
     db = for_org(db, organization_id)
     db.execute(
         db.delete_where(MemberRole).where(
-            MemberRole.organization_id == organization_id,
             MemberRole.user_id.not_in(list(current)),
         )
     )

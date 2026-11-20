@@ -25,7 +25,7 @@ def today():
 def create_sale(payload: SaleCreate, db: TenantStore = Depends(get_tenant_db), ctx: AuthContext = Depends(require_permission(permissions.SALES_CREATE))):
     db = for_org(db, ctx.org_id)
     client_id = str(payload.client_id)
-    query = db.select(Sale).where(Sale.organization_id == ctx.org_id, Sale.client_id == client_id)
+    query = db.select(Sale).where(Sale.client_id == client_id)
     existing = db.scalar(query)
     if existing is not None:
         return existing
@@ -73,7 +73,7 @@ def list_sales(date: Date | None = Query(default=None), page: int = Query(defaul
     db.read_snapshot()  # Total, indicadores y página de una misma foto.
     selected = date or today()
     total, count = day_totals(db, ctx.org_id, selected)
-    sales = db.scalars(db.select(Sale).where(Sale.organization_id == ctx.org_id, Sale.date == selected)
+    sales = db.scalars(db.select(Sale).where(Sale.date == selected)
                        .order_by(Sale.created_at.desc(), Sale.id.desc())
                        .offset((page - 1) * page_size).limit(page_size)).all()
     return {"date": selected, "total": total, "count": count, "page": page, "page_size": page_size, "sales": sales}

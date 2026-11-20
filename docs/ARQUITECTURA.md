@@ -256,7 +256,7 @@ que permanecen son redundantes; el aislamiento no depende de recordarlos.
 | Servicios de PDF, exportación, importación y calendario | Procesan filas/copias ya seleccionadas por la API o archivos del usuario | No abren conexiones ni consultan la base por su cuenta. |
 
 `/` y `/health` no leen datos de negocio. Los diagnósticos sintéticos
-`audit_edge_cases.py`, `generate_price_trace_pdf.py`, `trace_price_transaction.py`
+`generate_price_trace_pdf.py`, `trace_price_transaction.py`
 y `verify_business_price_flow.py` también usan el repositorio para leer/escribir
 productos, con su organización de diagnóstico explícita. No se ejecutan al importar
 la API. Los dos últimos siguen requiriendo una base de pruebas y rollback exterior;

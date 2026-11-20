@@ -163,7 +163,7 @@ def summary(db: TenantStore = Depends(get_tenant_db), ctx: AuthContext = Depends
         .where(*active(ctx.org_id), Order.delivered.is_(True), Order.payment_status == "debt",
                Order.expected_date < service.raw_from(day))).one()
     cancelled = db.scalar(db.select(func.count(Order.id)).where(
-        Order.organization_id == ctx.org_id, Order.cancelled_at.is_not(None)))
+        Order.cancelled_at.is_not(None)))
     return jsonable_encoder({
         "today": day,
         "due": [OrderResponse.model_validate(o) for o in due],
@@ -179,7 +179,7 @@ def cancelled_orders(page: int = Query(default=1, ge=1, le=100_000), page_size: 
     """Anulados paginados, más recientes primero (cancelled_at, id descendentes)."""
     db = for_org(db, ctx.org_id)
     db.read_snapshot()  # Total, indicadores y página de una misma foto.
-    condition = [Order.organization_id == ctx.org_id, Order.cancelled_at.is_not(None)]
+    condition = [Order.cancelled_at.is_not(None)]
     total = db.scalar(db.select(func.count(Order.id)).where(*condition))
     rows = project_rows(db, db.select(Order.__table__).where(*condition)
                         .order_by(Order.cancelled_at.desc(), Order.id.desc())
@@ -296,7 +296,7 @@ def order_history(id: int, after_sequence: int = Query(default=0, ge=0), limit: 
     db = for_org(db, ctx.org_id)
     if get_owned(db, Order, id, ctx.org_id) is None:
         raise HTTPException(404, "Pedido no encontrado")
-    events = db.scalars(db.select(OrderEvent).where(OrderEvent.organization_id == ctx.org_id,
+    events = db.scalars(db.select(OrderEvent).where(
         OrderEvent.order_id == id, OrderEvent.sequence > after_sequence).order_by(OrderEvent.sequence).limit(limit)).all()
     return [{"id": e.id, "sequence": e.sequence, "kind": e.kind, "changes": e.changes,
              "actor_id": e.actor_id, "occurred_at": e.occurred_at, "before": e.before, "after": e.after} for e in events]
@@ -308,8 +308,7 @@ def payments(start: Date, end: Date, after_id: int = Query(default=0, ge=0), lim
     db = for_org(db, ctx.org_id)
     if end < start or end == Date.max:
         raise HTTPException(422, "Período de pagos inválido")
-    bounds = [OrderPayment.organization_id == ctx.org_id,
-              OrderPayment.paid_at >= datetime.combine(start, time.min, service.ZONE),
+    bounds = [OrderPayment.paid_at >= datetime.combine(start, time.min, service.ZONE),
               OrderPayment.paid_at < datetime.combine(end + timedelta(days=1), time.min, service.ZONE)]
     totals = db.execute(db.select(func.sum(OrderPayment.total), func.sum(OrderPayment.cash_amount), func.sum(OrderPayment.mp_amount)).where(*bounds)).one()
     rows = db.scalars(db.select(OrderPayment).where(*bounds, OrderPayment.id > after_id).order_by(OrderPayment.id).limit(limit)).all()

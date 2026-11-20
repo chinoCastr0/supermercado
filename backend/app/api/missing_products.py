@@ -73,7 +73,6 @@ def _raise_pending_conflict(
     if product_id is not None:
         existing = db.scalar(
             db.select(MissingProduct).where(
-                MissingProduct.organization_id == organization_id,
                 MissingProduct.product_id == product_id,
                 MissingProduct.status == "pending",
             )
@@ -129,9 +128,7 @@ def list_missing_products(
 ) -> list[MissingProduct]:
     """Lista los faltantes con los pendientes primero y el resto por fecha reciente."""
     db = for_org(db, ctx.org_id)
-    statement = db.select(MissingProduct).where(
-        MissingProduct.organization_id == ctx.org_id
-    )
+    statement = db.select(MissingProduct)
     if status_filter in ("pending", "resolved"):
         statement = statement.where(MissingProduct.status == status_filter)
 

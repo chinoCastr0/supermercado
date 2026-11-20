@@ -45,7 +45,6 @@ def _products_in_requested_order(
     db = for_org(db, organization_id)
     unique_ids = list(dict.fromkeys(product_ids))
     statement = db.select(Product).where(
-        Product.organization_id == organization_id,
         Product.id.in_(unique_ids),
     )
     products = db.scalars(statement).all()
@@ -68,7 +67,6 @@ def pending_count(
     db = for_org(db, ctx.org_id)
     count = db.scalar(
         db.select(func.count(Product.id)).where(
-            Product.organization_id == ctx.org_id,
             PENDING_LABEL,
         )
     )

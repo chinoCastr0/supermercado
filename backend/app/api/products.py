@@ -174,7 +174,6 @@ def export_register_products(
     db = for_org(db, ctx.org_id)
     products = db.scalars(
         db.select(Product)
-        .where(Product.organization_id == ctx.org_id)
         .order_by(Product.id)
     ).all()
 
@@ -206,7 +205,6 @@ def get_product_by_barcode(
     db = for_org(db, ctx.org_id)
     product = db.scalar(
         db.select(Product).where(
-            Product.organization_id == ctx.org_id,
             Product.barcode == barcode.strip(),
         )
     )
@@ -255,7 +253,6 @@ def get_product_price_history(
         db.scalars(
             db.select(ProductPriceChange)
             .where(
-                ProductPriceChange.organization_id == ctx.org_id,
                 ProductPriceChange.product_id == product_id,
             )
             .order_by(ProductPriceChange.id)
@@ -279,7 +276,7 @@ def bulk_update_price(
         requested = {item.id: item for item in payload.products}
         products = db.scalars(
             db.select(Product)
-            .where(Product.organization_id == ctx.org_id, Product.id.in_(requested))
+            .where(Product.id.in_(requested))
             .order_by(Product.id)
             .with_for_update()
         ).all()
@@ -368,7 +365,7 @@ def bulk_delete_products(
         requested_ids = set(payload.product_ids)
         products = db.scalars(
             db.select(Product)
-            .where(Product.organization_id == ctx.org_id, Product.id.in_(requested_ids))
+            .where(Product.id.in_(requested_ids))
             .order_by(Product.id)
             .with_for_update()
         ).all()

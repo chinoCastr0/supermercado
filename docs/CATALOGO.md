@@ -462,4 +462,3 @@ y deja el producto como modificado.
 `POST /labels/batches/{id}/confirm` ahora bloquea el lote y luego sus productos
 por id ascendente (`populate_existing`): una edición en curso se espera y una
 versión nueva nunca se marca impresa. Contrato de respuesta sin cambios.
-

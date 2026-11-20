@@ -25,7 +25,7 @@ STALE = "Otro usuario modificó este cierre después de que lo abriste. No se gu
 
 def get_closure(db, org, date, lock=False):
     db = for_org(db, org)
-    query = db.select(CashClosure).where(CashClosure.organization_id == org, CashClosure.date == date)
+    query = db.select(CashClosure).where(CashClosure.date == date)
     return db.scalar(query.with_for_update() if lock else query)
 
 
@@ -109,7 +109,7 @@ def history(date: Date, after_revision: int = Query(default=0, ge=0),
             db: TenantStore = Depends(get_tenant_db), ctx: AuthContext = Depends(manage_access)):
     db = for_org(db, ctx.org_id)
     rows = db.scalars(db.select(CashClosureEvent).where(
-        CashClosureEvent.organization_id == ctx.org_id, CashClosureEvent.date == date,
+        CashClosureEvent.date == date,
         CashClosureEvent.revision > after_revision).order_by(CashClosureEvent.revision).limit(limit)).all()
     return [{"id": row.id, "kind": row.kind, "actor_id": row.actor_id,
              "occurred_at": row.occurred_at, "revision": row.revision, "snapshot": row.snapshot} for row in rows]
@@ -160,7 +160,7 @@ def reopen_closure(date: Date, payload: ReopenWrite, db: TenantStore = Depends(g
         raise HTTPException(404, "Cierre no encontrado.")
     if (record.status == "draft" and record.revision == payload.expected_revision + 1
             and db.scalar(db.select(CashClosureEvent.id).where(
-                CashClosureEvent.organization_id == ctx.org_id, CashClosureEvent.date == date,
+                CashClosureEvent.date == date,
                 CashClosureEvent.revision == record.revision, CashClosureEvent.kind == "reopened"))):
         return response(record, db, ctx.org_id, date)  # Reintento de esta misma reapertura.
     if record.revision != payload.expected_revision:
