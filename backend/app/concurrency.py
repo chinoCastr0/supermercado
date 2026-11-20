@@ -9,7 +9,7 @@ bloqueo no disponible (55P03) o serialización (40001). Se hace rollback de
 toda la transacción y se responde 409 `lock_conflict` con retryable=true: la
 operación completa puede repetirse tal cual porque no se aplicó nada.
 
-Orden único de adquisición de bloqueos sobre productos (ver docs/RENDIMIENTO.md):
+Orden único de adquisición de bloqueos sobre productos (ver docs/ARQUITECTURA.md):
 cada operación que bloquea varias filas de `products` lo hace con
 `ORDER BY id` ascendente, en bloques también ascendentes; las altas nuevas se
 insertan ordenadas por código de barras después de terminar los bloqueos.

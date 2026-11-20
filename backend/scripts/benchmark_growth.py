@@ -1,4 +1,4 @@
-"""Mediciones de crecimiento contra PostgreSQL DESCARTABLE (docs/RENDIMIENTO.md).
+"""Mediciones de crecimiento contra PostgreSQL DESCARTABLE (docs/VALIDACION_DESPLIEGUE.md).
 
 Crea una base nueva por tamaño dentro de la instancia indicada en
 TEST_POSTGRES_URL (exige TEST_POSTGRES_DISPOSABLE=1, loopback y nombre

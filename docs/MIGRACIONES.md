@@ -6,8 +6,7 @@ usando una conexión/transacción compartida. El lifespan de FastAPI verifica la
 revisión y el esquema, sin crear tablas, ejecutar ALTER ni asignar organizaciones.
 Importar `app.main` tampoco migra la base.
 
-No se aplicaron estos cambios a producción. Los comandos operativos de esta guía
-son un procedimiento para una intervención posterior autorizada. No reemplazar
+Los comandos operativos de esta guía requieren una intervención autorizada. No reemplazar
 `.env`, cambiar el proyecto Compose ni borrar/recrear su volumen.
 
 ## Qué reconoce la transición
@@ -41,10 +40,10 @@ Etapas congeladas en `backend/alembic/versions` y `backend/schema_migrations/sql
    `order_payments`. Inserta un estado inicial `legacy` por pedido existente, con
    actor desconocido y fecha de migración; no genera pagos ni inventa historia.
 10. `0010_closure_history`: eventos de confirmación/reapertura de caja y
-    estado inicial legado. Validación PostgreSQL pendiente, detallada al final.
+    estado inicial legado; no reconstruye confirmaciones anteriores.
 11. `0011_tenant_relations`: unicidades y FKs compuestas por organización.
 12. `0012_growth_indexes` (head): sólo índices para páginas, agregados y
-    pendientes (ver RENDIMIENTO.md). No modifica filas; se adopta también un
+    pendientes (ver índices abajo). No modifica filas; se adopta también un
     esquema ORM de 0011 sin versión.
 
 Sólo 0001–0005 pueden existir sin versión (SQL histórico). Un esquema sin
@@ -79,8 +78,8 @@ por columna y tabla, no desactiva la verificación de esquema.
 ## Reglas conservadas y organización inicial
 
 No cambian DTO, endpoints, dinero, precios, snapshots, permisos ni informes.
-Se conserva la decisión de mantener informes de estado actual y agregar
-trazabilidad en otra tarea. Esta migración no implementa ese historial.
+Los informes mantienen estado actual; los eventos de 0009/0010 agregan
+trazabilidad prospectiva sin reconstruir operaciones anteriores.
 
 Si una base **anterior a organizaciones contiene datos**, el comando exige
 `--organization-id org_...`: todas sus filas pasan a ese dueño. Es la política
@@ -149,7 +148,7 @@ La operación equivalente es `docker compose run --rm --no-deps -T backend pytho
 -m scripts.migrate_database ...`, con el backend escritor detenido y la base ya
 disponible. La imagen no migra automáticamente en entrypoint. Ejecutar `check`
 antes de iniciar los workers; después comprobar arranque y flujos de lectura.
-`/health` sigue siendo salud del proceso: esta tarea no agrega readiness continuo.
+`/health` comprueba el proceso; `/health/ready` comprueba conexión y revisión.
 
 `DATABASE_URL` sigue soportada; **POSTGRES_HOST tiene precedencia** y selecciona
 POSTGRES_DB/USER/PASSWORD/PORT. No cambiar sólo DATABASE_URL si POSTGRES_HOST
@@ -187,45 +186,6 @@ Verificar todas las tablas y valores, no sólo ese ejemplo. Mantener versión
 compatible de pg_dump/pg_restore con el servidor. Un rollback de ensayo no
 sustituye un respaldo ni una prueba de restauración.
 
-## Pruebas PostgreSQL descartables
-
-Las fixtures ya no ejecutan DROP SCHEMA sobre la URL recibida. Exigen URL loopback,
-nombre de base terminado en `_disposable` y TEST_POSTGRES_DISPOSABLE=1. Cada test
-crea una base nueva `migration_test_<uuid>` y elimina únicamente esa base al terminar.
-El usuario de prueba necesita CREATEDB. Nunca usar estos flags con datos reales.
-
-Ejemplo PowerShell en terminal dedicada; no usa Compose ni volúmenes existentes:
-
-```powershell
-$testPgName = 'supermercado-migrations-' + [guid]::NewGuid().ToString('N')
-docker run --detach --rm --name $testPgName --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=audit -e POSTGRES_PASSWORD=audit_only -e POSTGRES_DB=supermercado_migrations_disposable -p 127.0.0.1::5432 postgres:17
-if ($LASTEXITCODE -ne 0) { throw 'No se creó la instancia descartable' }
-docker port $testPgName 5432/tcp
-docker exec $testPgName pg_isready -U audit -d supermercado_migrations_disposable
-# Repetir pg_isready hasta salida 0, con límite de espera.
-$testBinding = docker port $testPgName 5432/tcp
-if ($testBinding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Binding inesperado' }
-$testPort = $Matches[1]
-$env:PYTHON_DOTENV_DISABLED = '1'
-$env:POSTGRES_HOST = ''
-$env:DATABASE_URL = 'sqlite:///:memory:'
-$env:CLERK_SECRET_KEY = 'sk_test_fake_offline'
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:TEST_POSTGRES_DISPOSABLE = '1'
-$env:TEST_POSTGRES_URL = "postgresql+psycopg2://audit:audit_only@127.0.0.1:${testPort}/supermercado_migrations_disposable"
-cd backend
-.\.venv\Scripts\python.exe -m pytest tests ../scripts/tests -q -rs -p no:cacheprovider
-# Registrar el resultado, incluso si hay fallos, y siempre limpiar el entorno.
-$env:TEST_POSTGRES_URL = ''
-$env:TEST_POSTGRES_DISPOSABLE = ''
-docker stop $testPgName
-```
-
-Instalar dependencias de tests en un entorno nuevo mediante
-`python -m pip install -r requirements-dev.txt`. Sin TEST_POSTGRES_URL se omiten
-las pruebas PostgreSQL; eso no valida migraciones. SQLite se mantiene sólo para
-las pruebas funcionales que crean su propia base en memoria.
-
 ## Mantenimiento del mecanismo
 
 - Los SQL de `backend/migrations/` son antecedentes y fixtures; no aplicarlos
@@ -238,105 +198,26 @@ las pruebas funcionales que crean su propia base en memoria.
   congelado y HEAD/STAGES junto con el modelo y tests; no importar modelos vivos
   desde revisiones antiguas. Verificar nueva instalación, upgrade anterior,
   adopción si corresponde, fallos transaccionales y compatibilidad de arranque.
-- No se agregó CI ni correcciones de otros hallazgos. La API puede seguir
-  teniendo esos problemas aunque migre correctamente. La concurrencia de
-  pedidos y cierres se agregó después con `0007_revisions` (ver abajo).
 
-Referencia del uso de una conexión/transacción compartida:
-[Cookbook oficial de Alembic](https://alembic.sqlalchemy.org/en/latest/cookbook.html#sharing-a-connection-with-a-series-of-migration-commands-and-environments).
+## Índices (Alembic `0012_growth_indexes`)
 
-## Evidencia local de esta entrega
+| Índice | Consulta que lo justifica |
+| --- | --- |
+| `products (organization_id, last_updated, id)` | Página por actualización (recorrido hacia atrás) |
+| `products (organization_id, name, id)` / `(…, price, id)` | Páginas por nombre y precio |
+| `products (organization_id, last_updated, id) WHERE pendiente` | Conteo y página de pendientes |
+| `orders (organization_id, expected_date) WHERE delivered IS FALSE AND cancelled_at IS NULL` | Pendientes vencidos (ventana, panel, alertas) |
+| `orders (organization_id, cancelled_at, id) WHERE cancelled_at IS NOT NULL` | Anulados paginados |
+| `sales (organization_id, date, created_at, id)` | Total/conteo del día y página ordenada |
 
-Se ejecutó creación desde cero y `check` mediante el CLI en PostgreSQL 17, en
-contenedor exclusivo con tmpfs. La suite cubre etapas históricas hasta pedidos,
-adopción ORM, datos de ejemplo de todas las entidades, dry-run, revisión pendiente,
-esquema desconocido, revisión falsamente marcada, errores SQL y rollback final,
-exclusión entre migradores y arranque sin DDL.
+La creación de índices ocurre dentro de la transacción del runner y bloquea
+escrituras durante su construcción. No modifica filas. La revisión 0011 valida
+FKs por organización: una relación inválida aborta la transacción sin reparar datos.
 
-- Suite completa Python: **236 aprobadas, 0 omitidas, 14 subtests aprobados**;
-  incluye integración real PostgreSQL y pruebas funcionales SQLite. Un warning
-  existente de deprecación Starlette/httpx.
-- Prueba adicional final de startup con rol PostgreSQL sin permiso CREATE:
-  **1 aprobada**. El rol y la base eran temporales.
-- Frontend: **84 aprobadas**. ESLint y build TypeScript/Vite: salida 0; Vite
-  informa tiempo alto en plugins, sin error de compilación.
-- `git diff --check`: sin errores de espacios; avisos LF/CRLF del entorno.
+## Pruebas PostgreSQL descartables
 
-No se probó producción, build de la imagen Docker del backend, instalación de
-dependencias desde cero ni restauración de un backup real. No se certifica
-ningún dato o esquema desplegado. El contenedor exclusivo de PostgreSQL se
-detuvo al finalizar; no se usaron volúmenes ni credenciales existentes.
-
-## Evidencia de `0007_revisions` (05/11/2026)
-
-PostgreSQL 17 en contenedor exclusivo con tmpfs, loopback y base `*_disposable`;
-mismas variables que el ejemplo anterior. Sin Compose, volúmenes ni producción.
-
-- `tests/test_versioned_migrations.py`: incluye 0006→0007 con un pedido y un
-  cierre confirmados; todos sus valores se conservan y `revision` queda en 1.
-  Las etapas históricas, la adopción ORM y el arranque sólo lectura siguen
-  aprobando con la nueva head.
-- `tests/test_concurrency_postgres.py`: carreras HTTP con una Session por
-  petición. Una conexión adicional retiene la fila (o la clave única del cierre
-  con un INSERT sin confirmar); las peticiones se encolan de a una, verificando
-  en `pg_stat_activity` que cada una espera el lock, y se prueban ambos órdenes.
-- `tests/test_product_schema_migration.py`: su fixture de esquema legado simula
-  ahora el ORM anterior a 0007 (sin `revision`), como las bases reales con `active`.
-
-## Estado de validación de 0009 (07/11/2026)
-
-La transición incorpora un baseline legado, nunca pagos inferidos. El downgrade
-se rechaza para evitar borrar evidencia. El manifiesto se capturó desde PostgreSQL
-incluyendo las restricciones de importes y medio de order_payments. La suite
-completa posterior a esa captura quedó pendiente por fallo de revisión automática
-de permisos (cuota agotada); no se certifica todavía la versión final del esquema.
-Ver PLAN_SANEAMIENTO.md para resultados y limpieza pendiente del entorno descartable.
-
-## 0010: historial de cierres de caja (07/11/2026)
-
-La nueva head es `0010_closure_history`, posterior a `0009_order_history`.
-Agrega únicamente `cash_closure_events`, con unicidad por organización/fecha/revisión,
-y un baseline `legacy` por fila de cash_closures. No altera la fila actual ni
-reconstruye confirmaciones anteriores. El downgrade destructivo está deshabilitado.
-Se conserva la adopción de esquemas ORM sin versión de 0007, 0008 y 0009.
-
-**Pendiente de PostgreSQL real:** Docker Desktop no pudo iniciar. El nuevo perfil
-del manifiesto se especificó según el SQL 0010 usando las firmas de tipos ya
-presentes; NO es una captura ejecutada de esta tabla. Los perfiles anteriores no
-se cambiaron. Las pruebas de migración/startup verifican el contrato contra el
-servidor y deben ejecutarse antes de desplegar. No se aplicó ninguna migración a
-una base existente ni se creó un contenedor nuevo durante esta tarea.
-
-Pruebas preparadas en `test_closure_history_postgres.py`: preservar estado legado
-confirmado/borrador; upgrade repetido sin duplicar; confirmaciones y reaperturas
-concurrentes con un solo evento por transición; primera confirmación simultánea.
-Las fixtures exigen TEST_POSTGRES_DISPOSABLE=1 y TEST_POSTGRES_URL con loopback y
-base *_disposable; cada prueba crea y elimina su propia base. No apuntar a la base
-de negocio. Seguir el procedimiento de esta guía cuando el motor vuelva a funcionar.
-
-## 0012: índices de crecimiento (07/11/2026)
-
-La nueva head es `0012_growth_indexes`, posterior a `0011_tenant_relations`.
-Sólo ejecuta `CREATE INDEX` (siete índices, tres parciales) dentro de la
-transacción del runner: bloquea escrituras mientras se construyen y no cambia
-filas, restricciones ni columnas. Downgrade deshabilitado como en las anteriores.
-Los perfiles `products_0012`, `orders_0012` y `sales_0012` del manifiesto se
-capturaron de PostgreSQL 17 descartable, migrando la cadena y con
-`create_all` del ORM: los índices coinciden en ambos. Se reconoce también un
-esquema ORM sin versión de 0011 (`tests/test_growth_migration.py`).
-Justificación de cada índice y planes medidos: [RENDIMIENTO.md](RENDIMIENTO.md).
-
-## Validación de 0011 y actualización de 0010 (07/11/2026)
-
-Se ejecutaron las migraciones en PostgreSQL 17 descartable y se capturaron sus
-firmas reales. Esto reemplaza la limitación de captura pendiente de 0010 indicada
-en la entrega anterior. 0011 valida las relaciones por organización, sin reparar
-filas inválidas: un dato cruzado aborta el upgrade completo. Las pruebas verificaron
-las FKs tanto con ORM como SQL directo, adopción de esquemas anteriores y rollback
-de una migración rechazada. Resultados completos y el fallo preexistente restante
-de concurrencia de cierres: PLAN_SANEAMIENTO.md.
-
-La tarea concurrente de rendimiento incorpora 0012; no se revierte esa revisión ni
-se atribuye su trabajo a aislamiento. Antes de desplegar, validar la cadena actual
-integrada y seguir el procedimiento de migración autorizado, con backup. Esta tarea
-no ejecutó migraciones sobre bases de negocio.
+Seguir [VALIDACION_DESPLIEGUE.md](VALIDACION_DESPLIEGUE.md): contenedor exclusivo,
+loopback, base con sufijo _disposable, dotenv deshabilitado y opt-in explícito.
+La suite prueba instalación vacía, etapas históricas, adopción ORM, idempotencia,
+rollback, drift, exclusión entre migradores y startup sin DDL. El gate JUnit
+rechaza omisiones; SQLite no sustituye estas pruebas.

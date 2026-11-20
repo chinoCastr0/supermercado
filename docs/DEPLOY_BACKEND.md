@@ -1,21 +1,14 @@
-# Backend en un VPS Ubuntu 24.04
+# Operación del VPS y despliegues
 
-**Actualización 10/11/2026:** ver [VALIDACION_DESPLIEGUE.md](VALIDACION_DESPLIEGUE.md)
-para el gate CI, `/health/live` y `/health/ready`, actualización PWA y secuencia
-de release. `/health` sólo comprueba el proceso; usar readiness para disponibilidad.
-Los comandos de esta guía son instrucciones para un despliegue posterior autorizado.
+Los comandos son para intervenciones autorizadas, no certifican el estado
+actual de producción. Ejecutar en Bash sobre Ubuntu 24.04, desde
+/opt/apps/supermercado. Acceso SSH: ssh -p 5422 chino@149.34.226.101.
+API: https://api.supermercado.leacastro.dev; frontend: https://supermercado.leacastro.dev.
+La evolución del esquema sigue exclusivamente [MIGRACIONES.md](MIGRACIONES.md).
 
-**Actualización 05/11/2026:** para evolución del esquema rige
-[MIGRACIONES.md](MIGRACIONES.md). Migrar y verificar antes de iniciar la API;
-el arranque ya no crea tablas ni columnas. El runbook de organizaciones del
-16/10 que aparece más abajo es un registro histórico, no el procedimiento actual.
-
-Para el despliegue actual de `api.supermercado.leacastro.dev`, seguir
-[VPS COMMANDS](VPS_COMMANDS.md): incluye la auditoría, la secuencia completa,
-resultados esperados y diagnóstico por falla. Esa secuencia arranca el contenedor
-PostgreSQL existente sin recrearlo y sólo verifica backups existentes. El bloque
-general de respaldo de esta guía se conserva como referencia, no forma parte de
-la secuencia actual solicitada.
+No enviar un runbook completo por stdin a ssh: docker compose run -T puede
+consumir los pasos restantes. Ejecutar cada paso por separado y usar < /dev/null
+cuando no necesite stdin. No transferir .env, backups ni certificados desde la PC.
 
 ## Configuración
 
@@ -41,60 +34,229 @@ prevalecen sobre DATABASE_URL; SQLAlchemy URL.create admite caracteres especiale
 sin codificar la contraseña. Fuera de Docker sigue funcionando DATABASE_URL.
 El .env no entra en el contexto de construcción ni se carga dentro de la imagen.
 
-## Aplicación de los cambios (Bash en el VPS)
+Conservar el nombre original de Compose. Si se usó `-p` o COMPOSE_PROJECT_NAME,
+exportar ese mismo nombre antes de los comandos. No adivinar otro nombre si no
+aparece database. Los comandos se detienen si falta el contenedor/volumen previo.
+No crear una base vacía como solución. Docker Compose v2 debe soportar `--wait`.
 
-Actualizar primero los archivos del repositorio con el mecanismo habitual, sin
-sobrescribir .env. Los comandos asumen que database ya está funcionando; si no
-aparece el contenedor anterior, detener el procedimiento y localizar el proyecto
-original antes de ejecutar up. No crear una base nueva para resolver esa ausencia.
-Antes del primer despliegue con nginx, completar «Nginx y HTTPS» y su bootstrap
-contra el backend actual saludable. Si todavía no hay backend saludable, ejecutar
-el respaldo y las comprobaciones de volumen de este bloque, levantar únicamente
-`database backend`, ejecutar el bootstrap y luego levantar también `nginx certbot`.
+## Secuencia de despliegue
+
+Ejecutar los bloques en orden en la misma sesión. Si falla una prueba, detenerse
+y usar la tabla de diagnóstico. Se necesita Docker accesible al usuario SSH,
+Python 3, curl, openssl, getent, ss, sha256sum y flock.
 
 ```bash
+# 1–2. Entrar y actualizar (los cambios locales deben estar publicados previamente).
 cd /opt/apps/supermercado
-git pull origin main
+git pull --ff-only
 set -euo pipefail
-# Validación silenciosa: no imprime los secretos interpolados.
+test -f nginx/templates/default.conf.template
+test -f scripts/check-deploy-config.py
+bash -n scripts/init-letsencrypt.sh
+
+# 3. Verificar .env y configuración efectiva, sin volcar secretos en terminal.
+# No usar cat .env, source .env ni docker compose config sin --quiet/filtro.
+test -f .env
+docker compose --env-file .env config --quiet
+docker compose --env-file .env config --format json | python3 scripts/check-deploy-config.py
+
+# 4. DNS: todas las A deben ser 149.34.226.101.
+getent ahostsv4 api.supermercado.leacastro.dev | awk '{print $1}' | sort -u
+test "$(getent ahostsv4 api.supermercado.leacastro.dev | awk '{print $1}' | sort -u)" = '149.34.226.101'
+# Si está instalado dig, revisar también AAAA: ninguno o IPv6 operativa de ESTE VPS.
+if command -v dig >/dev/null; then dig +short AAAA api.supermercado.leacastro.dev; fi
+
+# 5. Puertos: libres antes del bootstrap, o únicamente nginx de este proyecto.
+sudo ss -lntp '( sport = :80 or sport = :443 )'
+docker ps --format 'table {{.Names}}\t{{.Ports}}'
+sudo ufw status verbose
+# Si faltan reglas, habilitar sólo los puertos requeridos (sin activar/resetear UFW):
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+# Abrir también TCP 80/443 en el firewall del proveedor, para las IP publicadas.
+
+# 6. Compose completo validado silenciosamente.
 docker compose config --quiet
-previous_db=$(docker compose ps -q database)
+
+# Proteger la identidad del contenedor y volumen ANTES de cualquier arranque.
+previous_db=$(docker compose ps -a -q database)
 test -n "$previous_db"
 previous_volume=$(docker inspect "$previous_db" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')
 test -n "$previous_volume"
 docker volume inspect "$previous_volume" --format '{{.Name}}'
-# Comprobar ANTES de up que Compose reutilizará exactamente el volumen anterior.
 expected_volume=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"]["postgres_data"]["name"])')
 test "$previous_volume" = "$expected_volume"
+# También el contenedor existente debe tener 5432 sin publicación.
+docker inspect "$previous_db" --format '{{json .HostConfig.PortBindings}}' | python3 -c 'import json,sys; assert not any((json.load(sys.stdin) or {}).values()), "database publica puertos: detener y revisar"'
 
-# Respaldo lógico con el contenedor anterior, antes de cualquier cambio de esquema.
-umask 077
-mkdir -p backups
-backup_file="backups/postgres-$(date -u +%Y%m%dT%H%M%SZ).dump"
-docker compose exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup_file"
-test -s "$backup_file"
-docker compose exec -T database pg_restore --list < "$backup_file" > /dev/null
-# Copiar este respaldo fuera del VPS y verificar su restauración antes del deploy.
+# 7a. Arrancar SÓLO el contenedor PostgreSQL ya existente; no recrearlo ni crear volumen.
+docker compose start --wait --wait-timeout 180 database
 
-docker compose build --pull backend
-docker compose up -d --wait --wait-timeout 180 database backend nginx certbot
-current_db=$(docker compose ps -q database)
-current_volume=$(docker inspect "$current_db" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')
-test "$previous_volume" = "$current_volume"
-docker compose ps
-for service in database backend; do
-  docker inspect "$(docker compose ps -q "$service")" --format '{{.Name}} {{.State.Health.Status}}'
+# Verificar los dumps existentes sin escribir, reemplazar ni crear backups.
+# Debe existir un respaldo reciente y adecuado al esquema antes de arrancar backend.
+shopt -s nullglob
+dumps=(backups/*.dump)
+test "${#dumps[@]}" -gt 0
+for dump in "${dumps[@]}"; do
+  test -s "$dump"
+  before=$(sha256sum -- "$dump")
+  docker compose exec -T database pg_restore --list < "$dump" > /dev/null
+  test "$before" = "$(sha256sum -- "$dump")"
+  stat --format='Backup verificado: %n, fecha %y, bytes %s' "$dump"
 done
-curl --fail http://127.0.0.1:8000/health
-# Resolver nuevamente backend tras una posible recreación y cargar el certificado.
+# Si faltan backups, son antiguos o falla pg_restore, DETENERSE; no sobrescribirlos.
+# La lista del dump valida su lectura, no sustituye una prueba de restauración aislada.
+
+# 7b. Construir la imagen y detener escritores antes de migrar.
+docker tag "$(docker compose images -q backend)" supermercado-backend:pre-upgrade
+docker compose build --pull backend
+docker compose stop backend
+# Antes de continuar: backup final y restauración ensayada según MIGRACIONES.md.
+# Detener también jobs u otros escritores; no basta detener solamente FastAPI.
+# check informa estado; si no es actual, seguir reconocimiento, ensayo y upgrade
+# de MIGRACIONES.md. No ignorar un esquema desconocido ni hacer stamp a ciegas.
+docker compose run --rm --no-deps -T backend python -m scripts.migrate_database check < /dev/null
+# Si hay revisión pendiente, completar el procedimiento de MIGRACIONES.md
+# antes de retomar este bloque. El check final debe devolver salida 0.
+docker compose up -d --no-deps --wait --wait-timeout 180 backend
+test "$previous_db" = "$(docker compose ps -a -q database)"
+current_volume=$(docker inspect "$previous_db" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')
+test "$previous_volume" = "$current_volume"
+
+# Readiness debe responder ready; liveness por sí sola no basta.
+docker compose exec -T backend python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8000/health/ready", timeout=8).read().decode())'
+# 8. Health INTERNO: no depende de publicar 8000 en el host.
+docker compose exec -T backend python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5).read().decode())'
+# Esperado: {"status":"ok"}. Verificar además conexión real a PostgreSQL, sin DDL.
+docker compose exec -T backend python - <<'PY'
+try:
+    from sqlalchemy import text
+    from app.database import engine
+    assert engine.url.host == "database" and engine.url.port == 5432
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT 1")).scalar_one() == 1
+    print("OK: conexión autenticada a database:5432")
+except Exception as error:
+    print("ERROR de conexión/configuración PostgreSQL:", type(error).__name__)
+    raise SystemExit(1)
+PY
+
+# 9. Bootstrap: staging aislado y después emisión real. Conserva certificados válidos.
+sudo --preserve-env=COMPOSE_PROJECT_NAME bash scripts/init-letsencrypt.sh --staging
+sudo --preserve-env=COMPOSE_PROJECT_NAME bash scripts/init-letsencrypt.sh
+
+# 10–11. Arrancar proxy/renovador, sin tocar database ni backend.
+docker compose up -d --no-deps --wait --wait-timeout 120 nginx certbot
 docker compose exec -T nginx nginx -t
 docker compose exec -T nginx nginx -s reload
+docker compose ps -a
+# database/backend/nginx: running (healthy); certbot: running, sin healthcheck.
+
+# 12. Logs recientes; revisar localmente errores sin compartir credenciales.
+docker compose logs --since 10m --tail 80 database backend nginx certbot
+
+# 13. HTTP: 301 y Location https://api.supermercado.leacastro.dev/health.
+curl --connect-timeout 10 --max-time 20 -I http://api.supermercado.leacastro.dev/health
+# 14. HTTPS: 200 y {"status":"ok"}, sin -k.
+curl --connect-timeout 10 --max-time 20 -fsS https://api.supermercado.leacastro.dev/health
+# 15. Endpoint protegido sin token: 401. No usar --fail para esta prueba.
+curl --connect-timeout 10 --max-time 20 -i https://api.supermercado.leacastro.dev/products
+# 16. Preflight: 200 y UN solo Access-Control-Allow-Origin con el frontend exacto.
+curl --connect-timeout 10 --max-time 20 -i -X OPTIONS https://api.supermercado.leacastro.dev/products \
+  -H 'Origin: https://supermercado.leacastro.dev' \
+  -H 'Access-Control-Request-Method: GET' \
+  -H 'Access-Control-Request-Headers: authorization'
 ```
 
-El volumen conserva exactamente la clave `postgres_data` y el montaje
-`/var/lib/postgresql/data`. Se recreará el contenedor database para retirar el
-puerto publicado, con una breve interrupción. Cambiar POSTGRES_PASSWORD no cambia
-la contraseña dentro de una base ya inicializada.
+Repetir las últimas cuatro pruebas desde otra máquina: una comprobación local
+no demuestra que el firewall del proveedor permita conexiones externas.
+Para probar una sesión real, iniciar sesión en el frontend y verificar en Network
+que GET `/products` devuelve 200. No hace falta copiar el token a la terminal.
+El 401 sin token confirma la protección, no valida por sí solo la instancia Clerk.
+
+Si el verificador del paso 3 falla, editar **únicamente** los campos públicos del
+`.env` existente con `sudoedit .env`, conservando claves y contraseñas:
+API_SERVER_NAME=`api.supermercado.leacastro.dev`,
+ALLOWED_ORIGINS=`https://supermercado.leacastro.dev`, LETSENCRYPT_EMAIL=correo real
+del administrador (no se conoce; no se inventó). Mantener POSTGRES_DB/USER/PASSWORD
+y CLERK_SECRET_KEY actuales. El nombre real de CORS es ALLOWED_ORIGINS, no CORS_ORIGINS.
+
+### Renovación imprescindible
+
+Certbot renueva cada 12 h. Comprobar la recarga cada 6 h en
+`/etc/cron.d/supermercado-nginx-reload` (root, `-p supermercado`) y que cron esté
+activo. Si esa entrada existe, no duplicarla en root crontab.
+
+Para una instalación nueva, como alternativa a ese archivo, agregar con
+`sudo crontab -e` una recarga cada 6 h:
+
+```cron
+0 */6 * * * cd /opt/apps/supermercado && /usr/bin/docker compose exec -T nginx nginx -t && /usr/bin/docker compose exec -T nginx nginx -s reload
+```
+
+Si hay nombre explícito de proyecto, usar ese mismo COMPOSE_PROJECT_NAME en ambos
+comandos de cron. Confirmar la ruta con `command -v docker`. Probar renovación:
+
+```bash
+docker compose run --rm --no-deps --entrypoint certbot certbot renew --dry-run --webroot -w /var/www/certbot
+```
+
+## Si falla una prueba
+
+Estos diagnósticos son de lectura; no ejecutan migraciones, eliminan certificados
+ni recrean PostgreSQL. No imprimir `docker inspect` completo: contiene variables.
+
+| Caso | Comando de diagnóstico | Resultado / siguiente paso |
+| --- | --- | --- |
+| Backend caído | `docker compose ps -a backend; docker compose logs --tail 100 backend` | exited/unhealthy o error de arranque; resolver antes de HTTPS. |
+| Backend reiniciándose | `docker inspect "$(docker compose ps -a -q backend)" --format '{{.State.Status}} restarts={{.RestartCount}} exit={{.State.ExitCode}}'` | restarting o contador creciente; revisar traceback en logs. |
+| PostgreSQL caído | `docker compose ps -a database; docker compose logs --tail 100 database` | Debe estar healthy; no crear otro proyecto/volumen. |
+| Error de conexión PostgreSQL | Ejecutar el bloque SELECT 1 del paso 8 y `docker compose exec -T database sh -c 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | pg_isready no verifica contraseña; SELECT 1 sí. Conservar credenciales del volumen existente. |
+| Clerk falla al importar auth | `docker compose logs --tail 100 backend` y comando de import debajo | CLERK_SECRET_KEY ausente impide arranque. No rotar claves: revisar inyección y app/instancia. |
+| Nginx caído | `docker compose ps -a nginx; docker compose logs --tail 100 nginx` | Errores de certificado, bind de puertos o upstream; resolver la causa. |
+| Certificado inexistente | `sudo test -s certbot/conf/live/api.supermercado.leacastro.dev/fullchain.pem && echo PRESENTE` | Sin PRESENTE: completar bootstrap; no borrar directorios live/archive. |
+| Certificado inválido | `curl -Iv --connect-timeout 10 --max-time 20 https://api.supermercado.leacastro.dev/health` | Error TLS: revisar SAN, emisor, fecha y cadena con los comandos siguientes; no ocultarlo con -k. |
+| Puerto 80 ocupado | `sudo ss -lntp 'sport = :80'; docker ps --filter publish=80 --format '{{.Names}} {{.Ports}}'` | Identificar proceso propietario; no detener otros servicios a ciegas. |
+| Puerto 443 ocupado | `sudo ss -lntp 'sport = :443'; docker ps --filter publish=443 --format '{{.Names}} {{.Ports}}'` | Igual; el nginx de este proyecto es válido. |
+| Firewall bloqueando | `sudo ufw status verbose; sudo nft list ruleset` | Si curl local con --resolve funciona y externo no, revisar firewall del host/proveedor y ruta de red. |
+| DNS incorrecto | `getent ahostsv4 api.supermercado.leacastro.dev; dig +short A api.supermercado.leacastro.dev; dig +short AAAA api.supermercado.leacastro.dev` | A debe ser 149.34.226.101; AAAA sólo si esa IPv6 sirve este stack. |
+| Upstream incorrecto / 502 | `docker compose exec -T nginx wget -qO- http://backend:8000/health; docker compose exec -T nginx nginx -T` | Debe responder ok y mostrar proxy_pass http://backend:8000. Tras recrear backend: nginx -t y nginx -s reload. |
+| CORS incorrecto | Repetir OPTIONS del paso 16 y `docker compose config --format json \| python3 scripts/check-deploy-config.py` | Esperado 200 y un solo allow-origin. Corregir ALLOWED_ORIGINS y recrear sólo backend con --no-deps; recargar nginx. |
+
+Import de auth sin imprimir secretos ni ejecutar `app.main`/DDL, incluso si el
+backend no consigue permanecer arrancado (requiere que la imagen esté construida):
+
+```bash
+docker compose run --rm --no-deps --entrypoint python backend -c '
+try:
+    import app.auth
+    print("OK: auth importada; falta verificar sesión real desde frontend")
+except Exception as error:
+    print("ERROR importando auth:", type(error).__name__)
+    raise SystemExit(1)
+'
+```
+
+TLS y aislamiento del firewall, después del bootstrap real:
+
+```bash
+sudo openssl x509 -in certbot/conf/live/api.supermercado.leacastro.dev/fullchain.pem -noout -subject -issuer -dates -ext subjectAltName
+curl --connect-timeout 10 --max-time 20 --resolve api.supermercado.leacastro.dev:443:127.0.0.1 -fsS https://api.supermercado.leacastro.dev/health
+openssl s_client -connect api.supermercado.leacastro.dev:443 -servername api.supermercado.leacastro.dev -verify_hostname api.supermercado.leacastro.dev -verify_return_error </dev/null
+# Esperado Verify return code: 0 (ok).
+# Desde OTRA máquina, omitir DNS para aislarlo (mantiene validación TLS/SNI):
+curl --connect-timeout 10 --max-time 20 --resolve api.supermercado.leacastro.dev:443:149.34.226.101 -fsS https://api.supermercado.leacastro.dev/health
+# Host HTTP desconocido: conexión cerrada sin respuesta (444, curl suele devolver 52).
+curl --connect-timeout 10 --max-time 20 -i http://149.34.226.101/health -H 'Host: desconocido.invalid'
+```
+
+Rollback del proxy: `docker compose stop nginx certbot`; deshabilitar su cron.
+La base y backend siguen intactos. No usar down -v, volume rm, reset de migraciones
+ni borrar archivos de PostgreSQL o certificados válidos.
+
+Referencias: [Compose start](https://docs.docker.com/reference/cli/docker/compose/start/),
+[Compose up y --no-deps](https://docs.docker.com/reference/cli/docker/compose/up/),
+[Certbot webroot](https://eff-certbot.readthedocs.io/en/stable/using.html).
 
 ## Comprobación de PostgreSQL y FastAPI
 
@@ -186,8 +348,8 @@ El desafío HTTP permanece accesible en 80; el resto redirige a HTTPS con 301.
 Un certificado real vigente hace que el script termine sin reemitir; `--force`
 permite reemisión explícita (sujeta a límites de Let's Encrypt). Para repetir el
 ensayo con un certificado real existente, usar `--staging --force`: queda aislado.
-Después del bootstrap, ejecutar el bloque «Aplicación de los cambios», que incluye
-el respaldo, la verificación del volumen y `database backend nginx certbot`.
+Después del bootstrap, continuar la secuencia de despliegue anterior, sin
+recrear database ni cambiar el volumen.
 Los certificados y desafíos son directorios bind ignorados por Git.
 
 Uvicorn usa un único proceso con `--proxy-headers --forwarded-allow-ips '*'`.
@@ -196,54 +358,6 @@ publica en 127.0.0.1 y nginx es la entrada pública. No incorporar contenedores 
 confiables a esa red ni ampliar la publicación de 8000. No se cambia la red de
 database ni se introduce una subnet fija. Nginx fija Host, X-Real-IP y
 X-Forwarded-Proto y agrega su salto a X-Forwarded-For.
-
-### Renovación, recarga y rollback
-
-Certbot intenta `renew --webroot -w /var/www/certbot --quiet` cada 12 horas.
-Instalar esta entrada con `sudo crontab -e` para probar y recargar nginx cada
-6 horas, sin montar el socket Docker en ningún contenedor. Si el proyecto usa
-un nombre explícito, anteponer `COMPOSE_PROJECT_NAME=nombre-original` a **ambos**
-comandos Compose. Usar la ruta real de Docker (`command -v docker`) si difiere:
-
-```cron
-0 */6 * * * cd /opt/apps/supermercado && /usr/bin/docker compose exec -T nginx nginx -t && /usr/bin/docker compose exec -T nginx nginx -s reload
-```
-
-La recarga carga certificados nuevos y vuelve a resolver la IP interna del backend.
-Revisar `docker compose logs certbot nginx` y monitorear expiración; un fallo de
-renovación se informa en logs y se reintenta en el siguiente ciclo. Probar:
-
-```bash
-docker compose run --rm --no-deps --entrypoint certbot certbot renew --dry-run --webroot -w /var/www/certbot
-docker compose exec -T nginx nginx -t
-docker compose exec -T nginx nginx -s reload
-```
-
-Para rollback del proxy: `docker compose stop nginx certbot`. Deshabilitar también
-la entrada cron mientras estén detenidos. Esto interrumpe HTTPS público; conserva
-database, su volumen y el backend accesible por loopback. No usar `down -v`,
-`volume rm` ni `prune`. Conservar copias seguras de `certbot/conf` fuera de Git.
-
-### Verificación desde el VPS y otra máquina
-
-```bash
-curl -I http://api.supermercado.leacastro.dev/health
-# 301 hacia HTTPS.
-curl -fsS https://api.supermercado.leacastro.dev/health
-# {"status":"ok"}, certificado confiable (sin -k).
-docker compose exec nginx nginx -t
-curl -i -X OPTIONS https://api.supermercado.leacastro.dev/products -H "Origin: https://supermercado.leacastro.dev" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization"
-# 200 y UN solo Access-Control-Allow-Origin con el origen del frontend.
-curl -i https://api.supermercado.leacastro.dev/products
-# 401 sin token: auth sigue activa detrás del proxy.
-```
-
-El healthcheck de nginx consulta un listener sólo de loopback dentro del contenedor
-en 8080: comprueba el proceso sin DNS externo. `/health` conserva el proxy al backend
-pero no escribe access log. Hosts desconocidos reciben 444 en HTTP y rechazo de
-handshake en HTTPS. Referencias: [proxy nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html),
-[TLS nginx](https://nginx.org/en/docs/http/ngx_http_ssl_module.html) y
-[Certbot y renovación](https://eff-certbot.readthedocs.io/en/stable/using.html).
 
 ## Organizaciones de Clerk (multi-organización)
 
@@ -341,16 +455,7 @@ Configuración de la instancia, igual en desarrollo y producción:
 - **Session token v2**: es el formato por defecto en instancias nuevas.
   Comprobarlo con un token real (claim `v: 2`).
 
-Desarrollo ya está configurado (2026-10-03). Allí la organización "Leandro
-Supermercado" es `org_3KCqHeTYeiYJ3KTHOXRtNhIjIW9` y su admin es
-`leandrodaniel3786@gmail.com`.
-
-En producción (2026-10-05) ya están hechos los pasos 0–3: Organizations y
-slugs habilitados, los seis permisos creados y asignados a admin y member.
-`clerk enable orgs` deja *Membership required* activado por defecto; conviene
-desactivarlo hasta desplegar el frontend nuevo y activarlo en el deploy.
-La organización inicial (paso 5) es `org_3KIQfIfAwaqduAqpzqI7if77nm9`, con
-`leandrodaniel3786@gmail.com` como `org:admin`.
+Comprobar la organización destino y sus membresías antes de modificarla.
 
 Pasos para producción con el CLI de Clerk (`clerk link` ya apunta a la app
 "Supermercado"). En Git Bash anteponer `MSYS_NO_PATHCONV=1` y redirigir
@@ -392,146 +497,150 @@ En desarrollo el límite de miembros por organización es 5, y en producción 20
 ampliarlo con `clerk config patch` si hace falta. Con Billing deshabilitado los
 permisos no dependen de Features.
 
-### Runbook histórico: migración de datos en el VPS (no reejecutar)
+## Preservación de información
 
-**Ejecutado en producción el 2026-10-16.**
+### Objetivos a acordar
 
-- Datos migrados a `org_3KIQfIfAwaqduAqpzqI7if77nm9`: 9949 productos, 1046 cambios de precio, 72 lotes (1878 ítems) y 10 faltantes. Conteos verificados y 0 filas sin organización.
-- Backup previo: `backups/postgres-pre-orgs-20261016T133836Z.dump` (260 KB). Se probó su restauración en un contenedor descartable. Hay una copia fuera del VPS.
-- Imagen anterior conservada como `supermercado-backend:pre-orgs`.
-- Respaldo del `.env` previo: `.env.bak-pre-orgs`, ignorado por Git.
-- Backend detenido unos 4 minutos.
-- Frontend desplegado por Vercel al hacer push.
-- "Membership required" activado en Clerk producción después del deploy.
+Definir RPO (cantidad máxima de información que puede perderse) y RTO (tiempo
+máximo para volver a operar). Como punto de partida para discutir con el negocio:
+RPO de 15 minutos y RTO de 2 horas; son objetivos propuestos, no garantías medidas.
+Un dump nocturno por sí solo no satisface ese RPO.
 
-**Atención:** los dumps anteriores del VPS (`postgres-2026092*`, `postgres-20261002*`) pesan 906 bytes. No contienen los datos y no sirven para restaurar. Revisar cómo se generaron.
+### Procedimiento de respaldo propuesto
 
-**Al ejecutar por SSH:** no pasar el runbook entero por `ssh ... 'bash -s' < script`. El primer `docker compose run -T` lee el resto del script por stdin y los pasos siguientes no se ejecutan. Correr cada paso por separado, con `< /dev/null` en los comandos que no necesitan stdin.
+1. Backup lógico consistente de PostgreSQL con `pg_dump` en formato custom,
+   incluyendo catálogo, historial, lotes y estado de secuencias. Guardar roles y
+   configuración por separado, con secretos protegidos.
+2. Copia cifrada fuera del equipo y del volumen Docker. Mantener una copia con
+   retención/inmutabilidad independiente de las credenciales del servidor.
+3. Si se acuerda RPO corto, backup base y archivado continuo WAL con monitoreo
+   de fallos y retraso; verificar una recuperación a un instante anterior.
+4. Retención inicial propuesta: diarios por 30 días, semanales por 12 semanas
+   y mensuales por 12 meses, ajustada a espacio y necesidad del negocio.
+5. Registrar fecha, tamaño, checksum, resultado y antigüedad de la última copia.
+   Alertar por fallo, copia vacía y ausencia de ejecución; no sólo por salida cero.
 
-Requiere el OK explícito del responsable. Se ejecuta antes de que el backend
-nuevo arranque, porque éste se niega a iniciar sobre una base sin columnas de
-organización (`initialize_database` falla y explica qué hacer).
-La migración es `migrations/20261003_add_organizations.sql`, ejecutada por
-`scripts.migrate_organizations`. Corre en **una** transacción: toma los
-conteos, completa `organization_id` sólo donde es NULL, aplica `SET NOT NULL`,
-reemplaza los índices únicos y verifica antes del commit. Si algo no cuadra,
-hace rollback. Es idempotente. Presupone el esquema de la versión anterior,
-con las cinco tablas existentes.
+Los dumps son snapshots consistentes y se restauran con las herramientas de
+PostgreSQL; backups físicos más WAL habilitan PITR. Elegir según objetivos y
+practicar ambos procedimientos que se decida mantener.
+[Dumps](https://www.postgresql.org/docs/17/backup-dump.html),
+[archivado continuo](https://www.postgresql.org/docs/17/continuous-archiving.html).
+
+### Simulacro de restauración
+
+Mensualmente y antes de cambios de esquema significativos:
+
+1. Crear PostgreSQL aislado con versión compatible. Nunca restaurar el ensayo
+   sobre la base del negocio ni usar comandos de limpieza contra ella.
+2. Restaurar backup y, si corresponde, recuperar hasta el instante objetivo.
+3. Comparar conteos y huellas de catálogo, historial y snapshots, además de
+   constraints, índices y secuencias. Sumas de precios solas no detectan
+   alteraciones compensatorias entre productos.
+4. Iniciar la versión de aplicación compatible, consultar productos, generar
+   y reimprimir un lote conocido y exportar PRESUR. Verificar centavos exactos.
+5. Medir tiempo total y pérdida efectiva de datos; registrar evidencia, responsable
+   y acciones correctivas. Un backup no está verificado hasta restaurarlo.
+
+Para una eliminación accidental puntual, restaurar a una base auxiliar y recuperar
+los registros elegidos con auditoría. Reemplazar toda la base por una copia vieja
+puede perder modificaciones legítimas posteriores.
+
+## Precauciones de recuperación
+
+Para una adopción de datos pre-organizaciones, conservar la verificación
+independiente de conteos/huérfanos además del runner. Con escritores detenidos,
+capturar antes y comprobar después del upgrade (sin sobrescribir un snapshot):
+
+```bash
+docker compose run --rm --no-deps -T backend python -m scripts.verify_organizations_migration snapshot - > backups/org-counts-before.json < /dev/null
+# Ejecutar el procedimiento de MIGRACIONES.md, con --organization-id verificado.
+docker compose run --rm --no-deps -T backend python -m scripts.verify_organizations_migration check - < backups/org-counts-before.json
+```
+
+El antiguo CLI scripts.migrate_organizations está retirado; su función sigue
+como adaptador para fixtures. No ejecutar SQL histórico suelto.
+
+Los dumps postgres-2026092* y postgres-20261002* del VPS fueron identificados
+como vacíos de datos útiles (906 bytes): no usarlos para recuperar. Verificar cada
+copia por restauración, no por su mera existencia ni por un listado legible.
+Un dump contiene todas las organizaciones; recuperar sólo una exige una base
+intermedia y una operación revisada, nunca restaurar el dump completo en producción.
+Conservar imagen anterior y configuración protegida. No retirar campos que una
+versión desplegada siga usando; aplicar expandir/migrar/contraer cuando corresponda.
+
+## Diagnóstico de Caja
 
 ```bash
 cd /opt/apps/supermercado
-git pull origin main
-set -euo pipefail
-# 1. Agregar al .env (sin reemplazarlo) el org_... de PRODUCCIÓN:
-#    BOOTSTRAP_ORGANIZATION_ID=org_...
-docker compose config --quiet
-docker compose --env-file .env config --format json | python3 scripts/check-deploy-config.py
-
-# 2. Respaldo con el contenedor actual (mismo bloque que «Aplicación de los cambios»).
-umask 077; mkdir -p backups
-backup_file="backups/postgres-pre-orgs-$(date -u +%Y%m%dT%H%M%SZ).dump"
-docker compose exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup_file"
-test -s "$backup_file"
-docker compose exec -T database pg_restore --list < "$backup_file" > /dev/null
-# Copiar el dump fuera del VPS antes de seguir.
-
-# 3. Conservar la imagen actual para rollback y construir la nueva.
-docker tag "$(docker compose images -q backend)" supermercado-backend:pre-orgs
-docker compose build --pull backend
-
-# 4. Detener sólo el backend (la API responde 502 hasta el paso 7).
-docker compose stop backend
-
-# 5. Conteos previos, ensayo con rollback y migración real.
-docker compose run --rm --no-deps -T backend \
-  python -m scripts.verify_organizations_migration snapshot - > backups/org-counts-before.json
-docker compose run --rm --no-deps -T backend python -m scripts.migrate_organizations --dry-run
-docker compose run --rm --no-deps -T backend python -m scripts.migrate_organizations
-
-# 6. Verificación independiente: conteos iguales y 0 filas sin organization_id.
-docker compose run --rm --no-deps -T backend \
-  python -m scripts.verify_organizations_migration check - < backups/org-counts-before.json
-
-# 7. Levantar el backend nuevo y recargar nginx.
-docker compose up -d --wait --wait-timeout 180 backend
-curl --fail http://127.0.0.1:8000/health
-curl -s -o /dev/null -w '%{http_code}\n' https://api.supermercado.leacastro.dev/products   # 401
-docker compose exec -T nginx nginx -s reload
+# Diagnóstico de versión del checkout, código del contenedor y tablas existentes.
+git log -1 --oneline
+git status --short
+docker compose ps
+docker compose exec -T backend python -c 'from app import permissions as p; print({role: sorted(values) for role, values in p.ROLE_EXTRAS.items()})'
+docker compose exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT to_regclass('public.sales') AS sales,
+       to_regclass('public.sale_items') AS sale_items,
+       to_regclass('public.cash_closures') AS cash_closures;
+SQL
 ```
 
-Después desplegar el frontend (Vercel). Comprobar con el usuario admin que
-"Leandro Supermercado" muestre los productos, el historial, los lotes y los
-faltantes existentes. Un usuario nuevo debe ver un catálogo vacío en su propia
-organización.
+Si falta ROLE_EXTRAS o el contenedor muestra una tabla antigua de permisos,
+hay que actualizar el backend. Si alguna tabla SQL devuelve NULL, falta la
+migración. No se puede concluir que ésa sea la causa en producción sin ejecutar
+estas comprobaciones o inspeccionar la respuesta de una sesión autenticada.
 
-**Rollback.**
-
-- **Si la migración falló:** no se confirmó nada. Arrancar la imagen anterior
-  (`supermercado-backend:pre-orgs`).
-- **Si ya se confirmó:** el código anterior no puede escribir sobre el esquema
-  nuevo, porque `organization_id` es NOT NULL. Restaurar el dump del paso 2
-  con `pg_restore --clean --if-exists` sobre la base detenida y volver a la
-  imagen anterior.
-
-En ambos casos, revertir también el frontend.
-
-## Puntos a revisar
-
-- Completar «Nginx y HTTPS», incluido el bootstrap y cron de recarga del proxy.
-- El lifespan de app.main valida versión y esquema en sólo lectura. Aplicar
-  Alembic explícitamente según MIGRACIONES.md antes de iniciar workers.
-- No ejecutar los SQL históricos ni los scripts retirados como migraciones.
-- No publicar PostgreSQL mediante archivos Compose adicionales o reglas externas.
-- Verificar build en el VPS: los paquetes están fijados, pero la imagen base usa
-  un tag actualizable. Registrar el digest de una imagen probada para rollback.
-- `restart: unless-stopped` reinicia procesos que terminan; un estado unhealthy
-  por sí solo no reinicia el contenedor. Configurar monitoreo y respaldos externos.
-
-Referencias: [dependencias y healthchecks](https://docs.docker.com/compose/how-tos/startup-order/),
-[nombre del proyecto](https://docs.docker.com/compose/how-tos/project-name/) y
-[conexiones SQLAlchemy](https://docs.sqlalchemy.org/en/21/core/engines.html).
-
-## Validación realizada en el entorno de trabajo
-
-- 11 tests de configuración y auth aprobados con Python 3.13,
-  PYTHON_DOTENV_DISABLED=1 y CLERK_SECRET_KEY ficticia, sin cargar .env ni
-  conectar con una base. El comando sin clave falla durante la colección de
-  test_auth.py; no se cambió la lógica para evitar ese requisito.
-- git diff --check sin errores de whitespace.
-- bash -n scripts/init-letsencrypt.sh aprobado y finales LF comprobados.
-  ShellCheck no está disponible en este entorno.
-- .env, backend/.env, claves SSH comunes y backups ignorados por Git;
-  ningún .env real rastreado. Los patrones no protegen archivos ya rastreados,
-  git add -f ni secretos con nombres arbitrarios.
-- docker compose --env-file .env.example -f docker-compose.yml config --quiet
-  pendiente: Docker no está disponible en este entorno. Tampoco se pudo ejecutar
-  nginx -t dentro de la imagen ni probar bootstrap/emisión/renovación reales.
-- Servicio database y bloque de respaldo comparados con HEAD: sin cambios.
-- Build Linux y comprobación SELECT 1 pendientes en el VPS.
-
-Validar Compose con el comando anterior y el template en un contenedor descartable
-(certificado temporal dentro del contenedor, sin montar certificados o volúmenes
-existentes, sin publicar puertos). Este comando usa el envsubst nativo de la imagen:
+Después de actualizar con el procedimiento de esquema vigente, comprobar extras:
 
 ```bash
-docker run --rm --add-host backend:127.0.0.1 \
-  -e API_SERVER_NAME=api.example.com -e 'NGINX_ENVSUBST_FILTER=^API_SERVER_NAME$' \
-  --mount "type=bind,src=$PWD/nginx/templates,dst=/etc/nginx/templates,readonly" \
-  --entrypoint /bin/sh nginx:1.28-alpine -ec '
-    apk add --no-cache openssl
-    mkdir -p /etc/letsencrypt/live/api.example.com
-    openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-      -keyout /etc/letsencrypt/live/api.example.com/privkey.pem \
-      -out /etc/letsencrypt/live/api.example.com/fullchain.pem -subj /CN=api.example.com
-    /docker-entrypoint.sh nginx -t
-  '
+docker compose exec -T backend python -c 'from app import permissions as p; assert p.SALES_CREATE in p.MEMBER_EXTRA; assert p.SALES_READ not in p.MEMBER_EXTRA; assert p.SALES_READ in p.ENCARGADO_EXTRA; print("OK: permisos de Caja")'
 ```
 
-Se mantiene python:3.13-slim-bookworm: instala requirements.txt en /app y
-copia app/, scripts/ y migrations/; ejecuta Uvicorn sin reload como UID 10001.
-No hay evidencia que justifique bajar a 3.12: las versiones fijadas de
-[NumPy](https://pypi.org/project/numpy/2.5.1/) y
-[pandas](https://pypi.org/project/pandas/3.0.5/) ofrecen soporte para 3.13.
-La compatibilidad de todas las dependencias en Linux debe confirmarse con el build.
-PYTHON_DOTENV_DISABLED=1 es una opción de python-dotenv fijada en la imagen;
-no requiere configuración adicional del operador.
+Publicar también el frontend actualizado en su hosting y recargar la página.
+Con la sesión real del administrador, revisar GET /me/permissions en Network:
+debe responder 200, el organization_id activo, rol org:admin y las capacidades
+de aplicación. Una venta de prueba autorizada debe responder POST /sales 201.
+No compartir ni registrar el token de sesión. Un botón habilitado no garantiza
+que el backend remoto tenga el deploy o las tablas actualizados.
+
+## Release coordinado de frontend y backend
+
+1. Revisar el conjunto completo del release y su compatibilidad con el esquema;
+   publicar juntos los cambios de contrato que dependan unos de otros.
+2. Exigir jobs verdes y revisar los pendientes del plan. Construir con la clave
+   pública y API del entorno destino; las claves ficticias del CI no son un release
+   listo para usuarios.
+3. Respaldar y probar restauración en una base separada. Detener escritores y
+   seguir `python -m scripts.migrate_database upgrade`, luego `check`, con el
+   procedimiento de MIGRACIONES.md. Nunca usar stamp a ciegas ni create_all.
+4. Desplegar backend compatible y comprobar `/health/live` y `/health/ready`.
+   Publicar el directorio dist completo mediante una sustitución atómica.
+   Servir `service-worker.js` e `index.html` con Cache-Control: no-cache; assets
+   con hash pueden llevar immutable. Excluir `/api` de rewrites SPA/caché.
+5. Conservar los assets del release anterior durante la transición. Avisar que
+   se terminen las operaciones antes de cerrar todas las pestañas para actualizar.
+   Los clientes viejos pueden permanecer activos: coordinar una ventana para
+   cambios incompatibles de API; el SW por sí solo no versiona contratos HTTP.
+6. Verificar venta/reintento, conflictos, cierres, roles y dos organizaciones en
+   staging con identidad real. Probar actualización desde la versión publicada.
+7. Ante un fallo, conservar datos y diagnóstico. Revertir aplicación sólo si es
+   compatible con el esquema vigente. Las migraciones no ofrecen un downgrade
+   universal; una restauración debe seguir el plan operativo y contemplar las
+   escrituras posteriores al backup.
+
+## Disponibilidad
+
+- `/health` se conserva como alias de `/health/live`: 200 si el proceso responde,
+  sin depender de la base.
+- `/health/ready`: abre una conexión independiente con connect_timeout de 2 s,
+  statement_timeout/lock_timeout de 2 s; consulta PostgreSQL y la revisión Alembic.
+  Devuelve 200 `{"status":"ready"}` o 503 `{"status":"unavailable"}`. Nunca
+  expone excepciones, nombres internos, URLs o credenciales. Ambas respuestas
+  llevan Cache-Control: no-store.
+- El startup sigue validando el contrato completo del esquema. Readiness verifica
+  conexión/revisión, no vuelve a inspeccionar todas las restricciones en cada
+  llamada ni detecta todo drift posterior al startup.
+- Compose usa readiness con 8 s de timeout HTTP y 10 s de timeout del healthcheck.
+  Marcar unhealthy no implica reinicio automático de Docker. Configurar alertas
+  externas y recuperación operativa según el entorno.
+- No se consulta Clerk remoto por healthcheck: valida disponibilidad local de DB
+  y revisión, no disponibilidad del proveedor de identidad ni del frontend/CDN.

@@ -36,7 +36,7 @@ La foto de ventas sigue siendo la del momento de confirmar, como antes: la confi
 ## API y persistencia
 
 - POST /sales: transacción de venta y detalle, unicidad (organization_id, client_id), recálculo de subtotales/total/pago/vuelto y validación del producto con get_owned.
-- GET /sales?date=YYYY-MM-DD&page=1&page_size=50: `total` y `count` del día completo (SUM/COUNT en SQL) y la página pedida de ventas con su detalle (1–200 por página, más recientes primero). Sin fecha usa America/Argentina/Buenos_Aires. El total de ventas de los cierres también se calcula con SUM en SQL (07/11/2026, ver RENDIMIENTO.md).
+- GET /sales?date=YYYY-MM-DD&page=1&page_size=50: `total` y `count` del día completo (SUM/COUNT en SQL) y la página pedida de ventas con su detalle (1–200 por página, más recientes primero). Sin fecha usa America/Argentina/Buenos_Aires. El total de ventas de los cierres también se calcula con SUM en SQL.
 - GET /cash-closures/{date}: consulta, incluida `revision` (0 si no existe).
 - PUT /cash-closures/{date}: `{ amounts, expected_revision }`; guarda el borrador.
 - POST /cash-closures/{date}/confirm: `{ amounts, expected_revision }`; guarda y confirma esos importes atómicamente.
@@ -45,7 +45,7 @@ La foto de ventas sigue siendo la del momento de confirmar, como antes: la confi
 - Las consultas de cierre filtran por organización y fecha; las escrituras usan bloqueo de fila. Crear simultáneamente el mismo cierre devuelve un conflicto recuperable.
 - sales y sale_items guardan Decimal/Numeric(12,2). El detalle mantiene nombre/código históricos y precio enviado; nunca consulta precios nuevos para reescribir ventas previas.
 - cash_closures guarda grupos JSON validados con strings decimales (consultables en PostgreSQL), total contado y total del sistema. No se usan números float en contratos ni cálculos de negocio.
-- Migración versionada: Alembic `0004_cash` (tabla), `0007_revisions` (columna `revision`) y `0010_closure_history` (eventos), mediante [MIGRACIONES.md](MIGRACIONES.md). El SQL de 20261017 se conserva como antecedente; no ejecutarlo manualmente. No se aplicó a producción en esta tarea.
+- Migración versionada: Alembic `0004_cash` (tabla), `0007_revisions` (columna `revision`) y `0010_closure_history` (eventos), mediante [MIGRACIONES.md](MIGRACIONES.md). El SQL de 20261017 se conserva como antecedente; no ejecutarlo manualmente.
 
 ## Permisos
 
@@ -61,30 +61,7 @@ ROLE_EXTRAS es idéntica en app/permissions.py y src/utils/permissions.ts: admin
 
 No hace falta crear estos permisos nuevos en Clerk. No se modificaron permisos ni roles de Clerk de producción. El rol encargado es local y requiere la respuesta del backend; no se lo deduce de un token member. PermissionsProvider repite /me/permissions al cambiar usuario, organización o rol, ignora respuestas anteriores y muestra un aviso con reintento si la consulta falla. Admin y empleado pueden vender mientras esperan esa respuesta.
 
-## Diagnóstico del bloqueo y espaciado
-
-Antes de corregir, una reproducción HTTP aislada (SQLite en memoria, identidad admin de organización de prueba sin permisos Clerk) devolvió /me/permissions 200 con los tres permisos de Caja y POST /sales 201. En cambio, la función usada por el frontend devolvía canCreateSales=false sin respuesta del servidor. Esto confirma la discrepancia local; no prueba qué versión está desplegada en el VPS ni reemplaza una sesión real de Clerk.
-
-El espaciado compartido usa --page-gutter, --card-padding, --section-gap y --form-gap, derivados de la escala base 4:
-
-| Ancho | Gutter | Tarjeta | Secciones | Formularios |
-|---|---|---|---|---|
-| >1050 | 32 | 24 | 24 | 16 |
-| ≤1050 | 24 | 20 | 20 | 12 |
-| ≤760 | 20 | 16 | 20 | 12 |
-| ≤470 | 16 | 16 | 16 | 12 |
-
-Se aplican a Productos, Faltantes, Equipo, Caja y modales. El calculador deja de ser una tarjeta anidada; se reducen bordes secundarios y los pagos rápidos se distribuyen en una grilla sin scroll horizontal. Se conservan avisos de error, restricciones del rol y contadores de límites del catálogo porque comunican estados o validaciones, no instrucciones de botones.
-
-## Verificación de esta ampliación
-
-- npm run lint y npm run build.
-- npm run test:frontend: 78 pruebas aprobadas; incluye demora/error de permisos, cambio de organización, matriz por rol, líneas manuales, restauración, dinero exacto, diferencias, lector en diálogo y adaptador HTTP con reintentos.
-- Backend: 176 pruebas aprobadas; suite con SQLite, incluyendo admin de organización nueva y empleado vendiendo sin permisos Clerk, empleado sin historial/cierre, encargado con cierre pero sin reapertura, idempotencia, aislamiento y snapshots.
-- La suite backend omite 5 pruebas que requieren configuración adicional; no se verificó la migración ni concurrencia real contra PostgreSQL.
-- **No verificado visualmente:** capturas antes/después a 375, 768, 1050 y 1440 px en claro y oscuro. El inventario de la herramienta devuelve apps y browsers vacíos; no se generaron capturas ni se certifica ausencia de desbordes. Tampoco se verificaron cámara/lector físicos ni una sesión autenticada de producción. Los comandos de diagnóstico/despliegue están en docs/VPS_COMMANDS.md y requieren autorización antes de ejecutarlos en producción.
-
-## Fotografías de confirmación y reapertura (07/11/2026)
+## Fotografías de confirmación y reapertura
 
 `cash_closures` sigue siendo el estado actual, con una fila por organización y
 fecha. `cash_closure_events` es un historial separado: cada confirmación agrega
@@ -123,11 +100,3 @@ confirmado o borrador. Es sólo el estado encontrado al migrar: actor desconocid
 fecha del evento igual a la migración; conserva `confirmed_at` si aún existe. No
 lo presenta como una confirmación nueva ni reconstruye confirmaciones/reaperturas
 perdidas. Un borrador legado no permite inferir cuántas veces fue confirmado.
-
-Validación local: 28 pruebas focalizadas de caja/historial aprobadas; suite completa
-sin PostgreSQL: 244 aprobadas, 69 omitidas y 14 subtests aprobados. Frontend: 96
-aprobadas; lint y build correctos. La comparación de fecha del test SQLite reconoce
-que ese motor pierde la zona horaria al recargar; la comparación exacta se exige en
-las pruebas PostgreSQL. Docker no pudo iniciar (también confirmado por el usuario):
-no se ejecutaron migración ni concurrencia reales. No se probó la pantalla en un
-navegador real. Ver MIGRACIONES.md y PLAN_SANEAMIENTO.md antes de desplegar.

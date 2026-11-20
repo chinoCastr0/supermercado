@@ -86,7 +86,7 @@ entrega, pago y anulación no hay borrador: se explica el conflicto y se recarga
   ventana obligatoria (hasta 63 días) sobre la llegada prevista proyectada;
   pedidos activos con vencimientos y contadores calculados a la fecha de
   consulta; incluye `revision` persistida y `cancelled_at`. Desde el 07/11/2026
-  ya no acepta `state` (ver [RENDIMIENTO.md](RENDIMIENTO.md)).
+  ya no acepta `state` (ver los límites de consulta abajo).
 - GET /orders/summary: panel agregado en SQL (llegan hoy, plata a tener lista en
   los próximos 6 días hábiles, deudas de entregas anteriores, cantidad de anulados).
 - GET /orders/cancelled?page=&page_size=: anulados paginados, más recientes primero.
@@ -112,14 +112,14 @@ La tabla se incorpora mediante Alembic (revisión `0005_orders`; `revision` en
 `0007_revisions`; claves de creación en `0008_order_idempotency`; historial y pagos
 en `0009_order_history`); seguir
 [MIGRACIONES.md](MIGRACIONES.md) antes de iniciar la API. El arranque sólo verifica
-el esquema. No se aplicaron migraciones a producción en esta tarea.
+el esquema.
 
 Pruebas: `python -m pytest tests/test_orders.py` desde backend (contrato HTTP en
 SQLite), `tests/test_concurrency_postgres.py` con PostgreSQL descartable (carreras
 reales con dos sesiones; ver [MIGRACIONES.md](MIGRACIONES.md)), y
 `npm run test:frontend`, `npm run build`, `npm run lint` desde la raíz.
 
-## Idempotencia de creación (06/11/2026)
+## Idempotencia de creación
 
 El cliente genera un UUID por intento lógico. El servidor toma la organización
 del contexto autenticado, nunca del body. La tabla `order_creations` tiene clave
@@ -135,7 +135,7 @@ una carrera por la clave revierte también el pedido del perdedor.
   `detail = { code: "idempotency_conflict", message }`.
 - Pedido anulado: la clave sigue asociada al mismo pedido y el reintento devuelve
   su identidad con `cancelled_at`; nunca lo reactiva ni crea otra fila.
-- Pedido eliminado físicamente antes de esta entrega: se conserva la clave, sin FK. Reenviar
+- Pedido eliminado físicamente antes de la anulación auditable: se conserva la clave, sin FK. Reenviar
   su contenido original responde 409 `order_deleted`, sin recrearlo. Esta
   conservación fue confirmada expresamente por el usuario.
 - Otra organización puede usar el mismo UUID independientemente.
@@ -163,12 +163,9 @@ Tras éxito se elimina el borrador guardado y el próximo pedido genera otro UUI
 recuperación tras cerrar la pestaña o borrar los datos del navegador. Los borradores
 de edición conservan el comportamiento anterior, sin persistencia adicional.
 
-Para la siguiente entrega: migrar explícitamente a `0008_order_idempotency` y
-actualizar backend/frontend juntos. Un cliente viejo sin `client_id` obtiene 422.
-No purgar `order_creations` al borrar pedidos: habilitaría duplicados tardíos.
-Esta tarea no despliega, no migra producción ni modifica la idempotencia de ventas.
+No purgar order_creations: habilitaría duplicados tardíos.
 
-## Calendario calculado y alertas conservadas (06/11/2026)
+## Calendario calculado y alertas conservadas
 
 La fila guardada es el último punto de partida materializado: `expected_date`,
 `reschedule_count` y `missed_closures`. Una lectura calcula desde ese punto hasta
@@ -201,9 +198,9 @@ Para consumidores SQL: los campos persistidos pueden ir detrás de los mostrados
 por la API. Usar la proyección para consultar el calendario actual; no ejecutar
 una sincronización como efecto de un GET. Desde el 07/11/2026 las lecturas
 ya no cargan el historial: ventana, panel e informes agregan en SQL con la misma
-proyección (ver RENDIMIENTO.md). No se cambió el aislamiento ni los permisos existentes.
+proyección (ver ARQUITECTURA.md). No se cambió el aislamiento ni los permisos existentes.
 
-## Trazabilidad y pagos explícitos (07/11/2026)
+## Trazabilidad y pagos explícitos
 
 Son tres conceptos separados:
 
@@ -263,7 +260,30 @@ no evidencia de quién lo creó o cuándo se recibió/pagó. Los pagados legados
 crean movimientos; por eso el informe de pagos puede diferir del total actualmente
 pagado. Los pedidos borrados antes de esta migración no pueden recuperarse.
 
-Siguiente entrega: aplicar 0009 mediante el procedimiento de migraciones autorizado
-y actualizar backend/frontend juntos. Clientes viejos que crean directamente pagado
-reciben 422 y los que alternan el estado al editar reciben 409. No se migró producción.
-La validación pendiente y el entorno de pruebas se detallan en PLAN_SANEAMIENTO.md.
+Desplegar backend y frontend compatibles de forma coordinada; un cliente que
+crea directamente pagado recibe 422 y uno que alterna el estado al editar, 409.
+## Límites de consulta y agregaciones
+
+### Pedidos
+
+- `GET /orders?expected_from=YYYY-MM-DD&expected_to=YYYY-MM-DD` (**obligatorio**,
+  hasta 63 días): activos cuya llegada prevista *proyectada* cae en la ventana,
+  ordenados por esa fecha e id. El calendario pide su mes. Más de 5.000 pedidos
+  en la ventana: 422. Ya no acepta `state`.
+- `GET /orders/summary`: panel calculado en SQL sobre todos los activos:
+  `due` (pendientes que llegan hoy, con detalle), `ready` (deuda en efectivo/MP
+  de los próximos 6 días hábiles), `overdue` (`count`, `cash`, `mp` de recibidos
+  con deuda y llegada anterior a hoy) y `cancelled_count`. Reemplaza los cálculos
+  que hacía el cliente sobre el historial completo, con las mismas reglas.
+- `GET /orders/cancelled?page=&page_size=` (1–100): `{ items, total, page, page_size }`,
+  más recientes primero. Reemplaza `GET /orders?state=cancelled`.
+- `GET /orders/reports`: mismos totales, semanas, proveedores y alertas, ahora
+  con agregaciones SQL; **ya no incluye `orders`** y agrega `order_count`.
+- `GET /orders/period?start=&end=&page=&page_size=` (admin, período ≤ 32 días):
+  detalle paginado de los pedidos imputados al período (fecha del pedido, id).
+- `GET /orders/suppliers`: igual resultado; agrupa en SQL.
+
+La proyección de calendario sigue en `services/orders.calendar_state`. En SQL se
+usa la fecha proyectada *cruda* (`CASE` pendiente vencido → día hábil de hoy) y
+los límites `raw_from`/`raw_to` traducen rangos de días hábiles (domingo → lunes)
+a rangos sobre la columna, para usar índices sin replicar el calendario.
