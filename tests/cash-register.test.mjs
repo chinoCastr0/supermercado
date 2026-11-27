@@ -7,6 +7,17 @@ import { formatMoney, multiplyMoney, sumMoney } from "../src/utils/money.ts";
 const uuid = () => crypto.randomUUID();
 const clientId = uuid();
 const product = { id: 1, name: "Caramelo", barcode: "7790000000001", price: "0.10" };
+test("nombre del borrador y bloqueo se recuperan; el formato previo sigue válido", () => {
+  const sale = { lines: addScan([], product, uuid()), paid: "", clientId, name: "Mesa 4", submitted: true };
+  assert.deepEqual(restoreSale(JSON.stringify(sale), uuid()), sale);
+  const { name, ...legacy } = sale;
+  assert.equal(name, "Mesa 4");
+  assert.deepEqual(restoreSale(JSON.stringify(legacy), uuid()), legacy);
+  assert.equal(restoreSale(JSON.stringify({ ...sale, lines: [] }), uuid()).name, undefined);
+  for (const name of [123, "a".repeat(81)]) {
+    assert.deepEqual(restoreSale(JSON.stringify({ ...sale, name }), clientId), { lines: [], paid: "", clientId });
+  }
+});
 test("decimales exactos, sumas y totales mayores que un precio", () => {
   assert.equal(multiplyMoney("0.10", 3), "0.30");
   assert.equal(sumMoney(["0.10", "0.20"]), "0.30");
@@ -43,6 +54,20 @@ test("venta vacía y vuelto cero se muestran correctamente", () => {
   assert.equal(saleTotal([]), "0.00");
   assert.equal(articleCount([]), "0");
   assert.equal(formatMoney("0.00"), "$ 0,00");
+});
+
+test("finalizar exige pago explícito suficiente, también al recuperar el borrador", () => {
+  const lines = addManual([], "Pan", "100", uuid());
+  for (const [paid, enough, amount] of [
+    ["", false, undefined], ["   ", false, undefined], ["inválido", false, undefined],
+    ["99", false, "1.00"], ["100", true, "0.00"], ["150", true, "50.00"],
+  ]) {
+    const sale = restoreSale(JSON.stringify({ lines, paid, clientId, submitted: true }), uuid());
+    const balance = paymentBalance(saleTotal(sale.lines), sale.paid);
+    assert.equal(balance?.enough === true, enough);
+    assert.equal(balance?.amount, amount);
+    assert.equal(sale.paid, paid);
+  }
 });
 test("recuperación validada y rechazo de datos dañados", () => {
   const sale = { lines: addScan([], product, uuid()), paid: "1.500", clientId };

@@ -48,7 +48,7 @@ def create_sale(payload: SaleCreate, db: TenantStore = Depends(get_tenant_db), c
     if paid < total:
         raise HTTPException(422, "El pago no alcanza.")
     sale = Sale(organization_id=ctx.org_id, client_id=client_id, cashier=ctx.user_id,
-                date=today(), total=total, paid=paid, change=paid-total, items=items)
+                name=payload.name, date=today(), total=total, paid=paid, change=paid-total, items=items)
     db.add(sale)
     try:
         db.commit()

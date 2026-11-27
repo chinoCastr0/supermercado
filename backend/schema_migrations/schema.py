@@ -1,9 +1,9 @@
-"""Read-only recognition of supported public schemas before adoption/startup.
+"""Reconocimiento de sólo lectura antes de adoptar o arrancar un esquema.
 
-The manifest is independent of the current ORM. Profiles were captured from
-PostgreSQL, including 0010/0011/0012 on disposable databases. Accepted defaults match the SQL
-or the ORM. Constraint expressions and index predicates are compared as parsed
-by PostgreSQL. Unknown shapes fail closed, including a falsely stamped database.
+El manifest es independiente del ORM vigente y sus perfiles se verifican contra
+PostgreSQL descartable, incluida 0013. Los defaults aceptados corresponden al SQL
+o al ORM. Restricciones y predicados se comparan según los interpreta PostgreSQL.
+Un esquema desconocido se rechaza, incluso si fue marcado con una revisión falsa.
 """
 import json
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 from sqlalchemy import inspect, text
 
 ROOT = Path(__file__).resolve().parent
-HEAD = "0012_growth_indexes"
+HEAD = "0013_sale_name"
 STAGES = {
     "0001_legacy": {"products", "product_price_changes", "print_batches", "print_batch_items", "missing_products"},
     "0002_organizations": {"products", "product_price_changes", "print_batches", "print_batch_items", "missing_products"},
@@ -26,7 +26,8 @@ STAGES["0008_order_idempotency"] = STAGES["0005_orders"] | {"order_creations"}
 STAGES["0009_order_history"] = STAGES["0008_order_idempotency"] | {"order_events", "order_payments"}
 STAGES["0010_closure_history"] = STAGES["0009_order_history"] | {"cash_closure_events"}
 STAGES["0011_tenant_relations"] = STAGES["0010_closure_history"]
-STAGES[HEAD] = STAGES["0011_tenant_relations"]
+STAGES["0012_growth_indexes"] = STAGES["0011_tenant_relations"]
+STAGES[HEAD] = STAGES["0012_growth_indexes"]
 # Sólo estas etapas existieron sin Alembic (SQL histórico); 0006+ nacen versionadas.
 UNVERSIONED_STAGES = ("0001_legacy", "0002_organizations", "0003_roles", "0004_cash", "0005_orders")
 HELP = "Hacer backup, detener escritores y ejecutar python -m scripts.migrate_database upgrade (ver docs/MIGRACIONES.md)."
@@ -162,7 +163,7 @@ def recognize(connection):
     if not names:
         return None
     # Conservar la adopción del ORM de la entrega anterior, además del actual.
-    for orm_revision in (HEAD, "0011_tenant_relations", "0010_closure_history", "0009_order_history", "0008_order_idempotency", "0007_revisions"):
+    for orm_revision in (HEAD, "0012_growth_indexes", "0011_tenant_relations", "0010_closure_history", "0009_order_history", "0008_order_idempotency", "0007_revisions"):
         if names == STAGES[orm_revision] and not schema_errors(connection, orm_revision):
             return orm_revision
     candidates = [r for r in UNVERSIONED_STAGES if STAGES[r] == names]

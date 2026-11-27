@@ -1,5 +1,6 @@
 /** Iconografía compartida: SVG de 20 px, trazo uniforme y sin dependencias. */
 const paths = {
+  settings: "M4 7h16M4 17h16M9 4v6M15 14v6",
   box: "m12 3 9 5-9 5-9-5 9-5Zm-9 5v8l9 5 9-5V8M12 13v8M7.5 5.5l9 5",
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",

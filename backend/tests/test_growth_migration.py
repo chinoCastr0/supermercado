@@ -18,6 +18,7 @@ NEW_INDEXES = ("ix_products_org_updated", "ix_products_org_name", "ix_products_o
 def test_0011_orm_schema_is_recognized_and_upgraded_without_touching_rows(pg_engine):
     Base.metadata.create_all(pg_engine)
     with pg_engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE sales DROP COLUMN name")
         connection.exec_driver_sql("DROP INDEX " + ", ".join(NEW_INDEXES))
         assert recognize(connection) == "0011_tenant_relations"
     with Session(pg_engine) as db:
@@ -27,7 +28,7 @@ def test_0011_orm_schema_is_recognized_and_upgraded_without_touching_rows(pg_eng
     with pg_engine.connect() as connection:
         before = connection.execute(text("SELECT * FROM products ORDER BY id")).mappings().all()
     result = upgrade_database(pg_engine)
-    assert result["from"] == "0011_tenant_relations" and result["to"] == HEAD == "0012_growth_indexes"
+    assert result["from"] == "0011_tenant_relations" and result["to"] == HEAD == "0013_sale_name"
     assert result["rows_preserved"]["products"] == 3
     check_database(pg_engine)
     with pg_engine.connect() as connection:

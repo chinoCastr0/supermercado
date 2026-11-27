@@ -32,7 +32,7 @@ from app.api.missing_products import (
     router as missing_router,
     update_missing_product,
 )
-from app.api.offers import OfferTicketRequest, generate_offer_ticket, router as offers_router
+from app.api.offers import OfferTicketRequest, generate_offer_tickets, router as offers_router
 from app.api.products import (
     bulk_delete_products,
     bulk_update_price,
@@ -151,8 +151,8 @@ def test_labels_and_offers_cannot_reach_other_organization(db, b_product):
     _assert_404(lambda: set_print_status(
         ProductPrintStatusUpdate(products=[{"id": b_product.id, "expected_label_version": b_product.label_version}], printed=True), db, ADMIN_A
     ))
-    _assert_404(lambda: generate_offer_ticket(
-        OfferTicketRequest(product_id=b_product.id, promo_text="2x1"), db, ADMIN_A
+    _assert_404(lambda: generate_offer_tickets(
+        OfferTicketRequest(items=[{"product_id": b_product.id, "promo_text": "2x1"}]), db, ADMIN_A
     ))
 
     batch_id = generate_labels(request, db, ADMIN_B).headers["X-Print-Batch-Id"]
@@ -308,6 +308,6 @@ def test_other_organization_ids_return_404_over_http(seeded):
     with _client(engine, ADMIN_B) as client:
         assert client.get(f"/products/{product_id}").status_code == 404
         assert client.delete(f"/products/{product_id}").status_code == 404
-        assert client.post("/offers/ticket", json={
-            "product_id": product_id, "promo_text": "2x1"}).status_code == 404
+        assert client.post("/offers/tickets", json={"items": [{
+            "product_id": product_id, "promo_text": "2x1"}]}).status_code == 404
         assert client.get("/products").json() == []

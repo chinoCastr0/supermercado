@@ -22,7 +22,7 @@ test("reintenta el mismo client_id sin confiar en totales del cliente", async ()
   };
   try {
     const { salesApi, SaleRejectedError } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
-    const sale = { clientId: crypto.randomUUID(), paid: "1,00", lines: [
+    const sale = { clientId: crypto.randomUUID(), name: "  Mesa 4  ", paid: "1,00", lines: [
       { kind: "manual", lineId: crypto.randomUUID(), name: "Pan", price: "0.10", quantity: 3 },
     ] };
     await assert.rejects(salesApi.create(sale), (error) => !(error instanceof SaleRejectedError));
@@ -30,13 +30,21 @@ test("reintenta el mismo client_id sin confiar en totales del cliente", async ()
     assert.equal((await salesApi.create(sale)).id, 1);
     assert.deepEqual(bodies[0], bodies[1]);
     assert.equal(bodies[0].paid, "1.00");
+    assert.equal(bodies[0].name, "Mesa 4");
     assert.equal(bodies[0].client_id, sale.clientId);
     assert.equal("total" in bodies[0], false);
     status = 422;
     await assert.rejects(salesApi.create(sale), SaleRejectedError);
     status = 201;
-    await salesApi.create({ ...sale, paid: "" });
-    assert.equal(bodies.at(-1).paid, null);
+    const sent = bodies.length;
+    for (const paid of ["", "   ", "inválido"]) {
+      await assert.rejects(salesApi.create({ ...sale, paid }), SaleRejectedError);
+    }
+    assert.equal(bodies.length, sent);
+    for (const name of [undefined, null, "", "   "]) {
+      await salesApi.create({ ...sale, name });
+      assert.equal(bodies.at(-1).name, null);
+    }
   } finally { delete globalThis.__salesTest; }
 });
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addDays, businessDay, businessToday, isBusinessDay, monthDays, normalizeSupplier, orderWeek, percentage, shiftMonth, splitPayment } from "../src/utils/orders.ts";
+import { addDays, businessDay, businessToday, formatOrderDate, formatOrderInstant, formatOrderMonth, isBusinessDay, monthDays, normalizeSupplier, orderWeek, percentage, shiftMonth, splitPayment } from "../src/utils/orders.ts";
 
 test("lunes a sábado; domingo pertenece al siguiente día hábil", () => {
   assert.equal(isBusinessDay("2026-10-17"), true);
@@ -30,4 +30,13 @@ test("porcentajes con cero, redondeo y totales grandes", () => {
 });
 test("proveedores agrupados sin acentos ni mayúsculas", () => {
   assert.equal(normalizeSupplier("  Café PÉREZ "), normalizeSupplier("CAFE PEREZ"));
+});
+test("fechas de pedidos como dd/mm/aaaa con día de la semana", () => {
+  assert.equal(formatOrderDate("2026-11-23"), "Lunes 23/11/2026");
+  assert.equal(formatOrderDate("2026-11-29"), "Domingo 29/11/2026");
+  assert.equal(formatOrderDate(null), "");
+  assert.equal(formatOrderMonth("2026-11-23"), "11/2026");
+  // 02:30 UTC del viernes es todavía jueves en Buenos Aires.
+  assert.equal(formatOrderInstant("2026-11-27T02:30:00Z"), "Jueves 26/11/2026 23:30");
+  assert.equal(formatOrderInstant("no-fecha"), "Sin fecha");
 });

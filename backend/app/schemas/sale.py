@@ -3,7 +3,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+import unicodedata
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas.money import Amount, Price, decimal_text  # Reexports compatibles.
 
 class ProductLine(BaseModel):
@@ -19,9 +20,20 @@ class ManualLine(BaseModel):
     quantity: int = Field(strict=True, ge=1, le=1000000)
 
 class SaleCreate(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
     client_id: UUID
     paid: Amount | None = None
     items: list[Annotated[ProductLine | ManualLine, Field(discriminator="kind")]] = Field(min_length=1, max_length=1000)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def normalize_name(cls, value):
+        # Validar antes del trim evita ocultar controles en los extremos.
+        if isinstance(value, str):
+            if any(unicodedata.category(char) == "Cc" for char in value):
+                raise ValueError("El nombre no admite caracteres de control.")
+            return value.strip() or None
+        return value
 
 class ItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -35,6 +47,7 @@ class ItemResponse(BaseModel):
 
 class SaleResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    name: str | None
     id: int
     client_id: str
     cashier: str

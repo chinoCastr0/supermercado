@@ -39,7 +39,7 @@ def _draw_ticket(pdf: canvas.Canvas, product: LabelProduct, promo_text: str,
     font = "Helvetica-Bold"
     size = min(_fit_font_size(word, font, 48, text_width)
                for word in promo_text.split())
-    # Wrap instead of truncating promotional terms, including explicit newlines.
+    # Ajustar lineas conserva los terminos completos de la promocion.
     while True:
         lines = simpleSplit(promo_text, font, size, text_width)
         if (len(lines) * size * 1.15 <= box_height - 20
@@ -77,21 +77,28 @@ def _draw_ticket(pdf: canvas.Canvas, product: LabelProduct, promo_text: str,
         pdf.drawCentredString(x + width - padding - half_width / 2, y + 40, text)
 
 
-def build_offer_ticket_pdf(product: LabelProduct, promo_text: str, copies: int) -> bytes:
-    """Genera copias sin persistencia y deja vacíos los cuadrantes sobrantes."""
-    promo_text = promo_text.strip()
-    if not promo_text or len(promo_text) > 500:
-        raise ValueError("Ingresá una promoción de entre 1 y 500 caracteres.")
-    if isinstance(copies, bool) or not isinstance(copies, int) or not 1 <= copies <= 1000:
-        raise ValueError("Ingresá entre 1 y 1000 copias.")
-    if barcode_spec(product.barcode) is None:
-        raise ValueError("El código de barras del producto no es representable.")
+def build_offer_ticket_pdf(items: list[tuple[LabelProduct, str, int]]) -> bytes:
+    """Distribuye tickets en orden, sin separar productos entre hojas."""
+    if not 1 <= len(items) <= 100:
+        raise ValueError("Se admiten de 1 a 100 entradas.")
+    tickets = []
+    for product, promo_text, copies in items:
+        promo_text = promo_text.strip()
+        if not promo_text or len(promo_text) > 500:
+            raise ValueError("La promocion debe tener de 1 a 500 caracteres.")
+        if isinstance(copies, bool) or not isinstance(copies, int) or not 1 <= copies <= 1000:
+            raise ValueError("Se admiten entre 1 y 1000 copias.")
+        if barcode_spec(product.barcode) is None:
+            raise ValueError("El codigo de barras no es representable.")
+        if len(tickets) + copies > 1000:
+            raise ValueError("Se admiten hasta 1000 tickets en total.")
+        tickets.extend([(product, promo_text)] * copies)
     output = BytesIO()
     width, height = landscape(A4)
     pdf = canvas.Canvas(output, pagesize=(width, height), pageCompression=1, invariant=1)
     pdf.setTitle("Ticket de oferta")
     pdf.setAuthor("Sistema Supermercado")
-    for start in range(0, copies, 4):
+    for start in range(0, len(tickets), 4):
         pdf.saveState()
         pdf.setLineWidth(0.45)
         pdf.setStrokeColorRGB(0.6, 0.6, 0.6)
@@ -99,7 +106,7 @@ def build_offer_ticket_pdf(product: LabelProduct, promo_text: str, copies: int) 
         pdf.line(width / 2, 0, width / 2, height)
         pdf.line(0, height / 2, width, height / 2)
         pdf.restoreState()
-        for position in range(min(4, copies - start)):
+        for position, (product, promo_text) in enumerate(tickets[start:start + 4]):
             row, column = divmod(position, 2)
             _draw_ticket(pdf, product, promo_text, column * width / 2,
                          height - (row + 1) * height / 2, width / 2, height / 2)

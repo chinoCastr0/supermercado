@@ -11,7 +11,7 @@ export function PriceLookupModal({ product, message, code, onCode, onLookup, onC
       <div className="cash-scan"><label htmlFor="price-code">Código de barras</label><div>
         <input id="price-code" autoFocus data-barcode-search value={code} onChange={(e) => onCode(e.target.value)} />
         <button className="button secondary" onClick={onLookup}>Consultar</button>
-        <button className="button secondary" onClick={onCamera}>Cámara</button>
+        <button className="button secondary cash-camera" onClick={onCamera}>Cámara</button>
       </div></div>
       <div className="price-result" role="status">{product ? <>
         <h3>{product.name}</h3><p>{product.barcode}</p><strong>{formatMoney(product.price)}</strong>

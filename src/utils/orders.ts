@@ -2,6 +2,34 @@ import { moneyCents, moneyFromCents } from "./money.ts";
 
 export const paymentLabels = { cash: "Efectivo", mp: "Mercado Pago", mixed: "Efectivo + Mercado Pago" };
 
+const weekdays = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+
+/**
+ * Presenta una fecha de negocio (YYYY-MM-DD) como "Lunes 23/11/2026".
+ * Se calcula sobre el mediodía UTC para que la zona del navegador no corra el día.
+ */
+export function formatOrderDate(value: string | null | undefined): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value || "";
+  const [year, month, day] = value.split("-");
+  return `${weekdays[new Date(`${value}T12:00:00Z`).getUTCDay()]} ${day}/${month}/${year}`;
+}
+
+/** Mes visible del calendario como mm/aaaa. */
+export function formatOrderMonth(value: string): string {
+  return `${value.slice(5, 7)}/${value.slice(0, 4)}`;
+}
+
+const instantParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** Instante (anulación, auditoría) en hora de Buenos Aires: "Jueves 26/11/2026 14:30". */
+export function formatOrderInstant(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Sin fecha";
+  const parts = instantParts.formatToParts(date);
+  const part = (key: string) => parts.find(p => p.type === key)!.value;
+  return `${formatOrderDate(`${part("year")}-${part("month")}-${part("day")}`)} ${part("hour")}:${part("minute")}`;
+}
+
 export function businessToday(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const part = (key: string) => parts.find(p => p.type === key)!.value;

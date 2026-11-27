@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useOrders } from "../hooks/useOrders";
 import { usePermissions } from "../hooks/usePermissions";
-import { addDays, businessDay, businessToday, isBusinessDay, monthDays, orderWeek, paymentLabels, shiftMonth } from "../utils/orders";
+import { addDays, businessDay, businessToday, formatOrderDate, formatOrderMonth, isBusinessDay, monthDays, orderWeek, paymentLabels, shiftMonth } from "../utils/orders";
 import { formatMoney } from "../utils/money";
 import type { Order } from "../types/order";
 import { OrderForm } from "./OrderForm";
@@ -46,19 +46,19 @@ export function OrdersView({ storageKey }: { storageKey: string }) {
       <div><strong>{o.supplier} · {formatMoney(o.total)}</strong><p>{paymentLabels[o.payment_method]} · {o.payment_status === "paid" ? "Ya pagado" : `Preparar efectivo: ${formatMoney(o.cash_amount)} · MP: ${formatMoney(o.mp_amount)}`}</p></div>
       {can.canDeliverOrders && <div className="orders-toolbar"><button className="button primary" disabled={state.busy} onClick={() => void state.deliver(o, true)}>Llegó</button><button className="button secondary" disabled={state.busy} onClick={() => void state.deliver(o, false)}>No llegó</button></div>}
     </div>)}<p>“No llegó” lo mantiene pendiente. Al terminar el día pasa al siguiente día hábil.</p></section>}
-    <section aria-label="Dinero a preparar"><h2>Plata a tener lista</h2><p>Sólo deudas, separadas por llegada prevista. {isBusinessDay(today) ? `Hoy: ${today}.` : "Hoy domingo está cerrado; las entregas continúan el lunes."}</p>
-      <div className="orders-ready">{(state.summary?.ready ?? []).map(day => <div className="data-card orders-panel" key={day.date}><strong>{day.date === today ? "Hoy" : day.date}</strong><span>Efectivo {formatMoney(day.cash)}</span><span>MP {formatMoney(day.mp)}</span></div>)}</div>
+    <section aria-label="Dinero a preparar"><h2>Plata a tener lista</h2><p>Sólo deudas, separadas por llegada prevista. {isBusinessDay(today) ? `Hoy: ${formatOrderDate(today)}.` : "Hoy domingo está cerrado; las entregas continúan el lunes."}</p>
+      <div className="orders-ready">{(state.summary?.ready ?? []).map(day => <div className="data-card orders-panel" key={day.date}><strong>{day.date === today ? `Hoy · ${formatOrderDate(day.date)}` : formatOrderDate(day.date)}</strong><span>Efectivo {formatMoney(day.cash)}</span><span>MP {formatMoney(day.mp)}</span></div>)}</div>
       {overdue.count > 0 && <p className="notice warning">Deudas de entregas anteriores ({overdue.count}): efectivo {formatMoney(overdue.cash)} · MP {formatMoney(overdue.mp)}. Revisalas en el calendario.</p>}
     </section>
     <div className="orders-toolbar orders-navigation"><div className="orders-toolbar"><button className="button secondary" aria-pressed={tab === "calendar"} onClick={() => setTab("calendar")}>Calendario</button>{can.isAdmin && <><button className="button secondary" aria-pressed={tab === "week"} onClick={() => setTab("week")}>Informe semanal</button><button className="button secondary" aria-pressed={tab === "month"} onClick={() => setTab("month")}>Informe mensual</button></>}</div>
-      <div className="orders-toolbar"><button className="button secondary" aria-label="Período anterior" onClick={() => navigate(-1)}>←</button><strong>{tab === "week" ? `${orderWeek(date).start} al ${orderWeek(date).end}` : date.slice(0, 7)}</strong><button className="button secondary" aria-label="Período siguiente" onClick={() => navigate(1)}>→</button><button className="button secondary" onClick={() => setDate(today)}>Hoy</button></div>
+      <div className="orders-toolbar"><button className="button secondary" aria-label="Período anterior" onClick={() => navigate(-1)}>←</button><strong>{tab === "week" ? `${formatOrderDate(orderWeek(date).start)} al ${formatOrderDate(orderWeek(date).end)}` : formatOrderMonth(date)}</strong><button className="button secondary" aria-label="Período siguiente" onClick={() => navigate(1)}>→</button><button className="button secondary" onClick={() => setDate(today)}>Hoy</button></div>
     </div>
     {tab === "calendar" && <>
       <p>Pendiente · Llegó · Con deuda. Los domingos no tienen entregas.</p>
       <div className="orders-calendar">
         {["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"].map(d => <strong className="orders-day-heading" key={d}>{d}</strong>)}
         {Array.from({ length: (new Date(`${days[0]}T12:00:00Z`).getUTCDay() + 6) % 7 }, (_, i) => <div key={`blank-${i}`} />)}
-        {days.map(day => <section className={`orders-day ${!isBusinessDay(day) ? "closed" : ""} ${day === today ? "today" : ""}`} key={day}>
+        {days.map(day => <section className={`orders-day ${!isBusinessDay(day) ? "closed" : ""} ${day === today ? "today" : ""}`} key={day} aria-label={formatOrderDate(day)}>
           <strong>{day.slice(8)} {!isBusinessDay(day) && "Cerrado"}</strong>
           {isBusinessDay(day) && inMonth.filter(o => businessDay(o.expected_date) === day).map(o => <details className={`order-calendar-item ${o.delivered ? "arrived" : "pending"}`} key={o.id}><summary>{o.supplier}<br />{formatMoney(o.total)}<br /><small>{o.delivered ? "Llegó" : "Pendiente"}{o.payment_status === "debt" ? " · Con deuda" : " · Pagado"}</small></summary><OrderCards orders={[o]} actions={actions} /></details>)}
         </section>)}

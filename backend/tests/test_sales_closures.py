@@ -38,6 +38,41 @@ def payload(**changes):
     result.update(changes)
     return result
 
+
+@pytest.mark.parametrize("name,expected", [("  Mesa 4  ", "Mesa 4"), (None, None), ("", None), ("   ", None), ("á" * 80, "á" * 80)])
+def test_sale_name_normalization_and_history(api, name, expected):
+    client, db, _ = api
+    response = client.post("/sales", json=payload(name=name))
+    assert response.status_code == 201
+    sale = response.json()
+    assert sale["name"] == expected
+    assert db.get(Sale, sale["id"]).name == expected
+    assert client.get("/sales").json()["sales"][0]["name"] == expected
+    assert sale["cashier"] == "cashier" and sale["total"] == "0.30"
+
+
+@pytest.mark.parametrize("name", ["a" * 81, "Mesa\n4", "\tMesa", "Mesa\x00", "Mesa\x7f", "Mesa\x85"])
+def test_sale_name_rejects_length_and_controls(api, name):
+    client, db, _ = api
+    assert client.post("/sales", json=payload(name=name)).status_code == 422
+    assert db.scalar(select(Sale)) is None
+
+
+def test_sale_name_optional_idempotent_and_isolated(api):
+    client, _, identity = api
+    assert client.post("/sales", json=payload()).json()["name"] is None
+    original = payload(name="Juan – fiado")
+    sale = client.post("/sales", json=original).json()
+    retry = client.post("/sales", json={**original, "name": "Otro nombre"}).json()
+    assert retry == sale
+    identity["ctx"] = AuthContext("cashier_b", "org_b", "org:admin", permissions.ALL)
+    assert client.get("/sales").json()["sales"] == []
+    other = client.post("/sales", json={**original, "name": "Mesa B"}).json()
+    assert other["id"] != sale["id"] and other["name"] == "Mesa B"
+    assert [row["name"] for row in client.get("/sales").json()["sales"]] == ["Mesa B"]
+    identity["ctx"] = AuthContext("cashier", "org_a", "org:admin", permissions.ALL)
+    assert client.post("/sales", json=original).json() == sale
+
 def amounts(value="0.00", revision=0):
     return {"amounts": {"cash": [value, "0.00"], "transfers": ["0.00"], "posnet": ["0.00"], "orders": ["0.00"]},
             "expected_revision": revision}

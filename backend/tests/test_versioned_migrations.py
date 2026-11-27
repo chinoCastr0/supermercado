@@ -40,6 +40,34 @@ def rows(connection, table):
     return list(connection.execute(text(f'SELECT * FROM {table} ORDER BY 1')).mappings())
 
 
+@pytest.mark.parametrize("versioned", [True, False])
+def test_sale_name_0013_preserves_sales_and_supports_0012_adoption(pg_engine, versioned):
+    with pg_engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "0012_growth_indexes")
+        connection.exec_driver_sql("""
+            INSERT INTO sales(organization_id, client_id, cashier, date, created_at, total, paid, change)
+            VALUES ('org_Keep', 'old-sale', 'cashier', '2026-11-25', now(), 12.34, 20, 7.66)
+        """)
+        before = dict(rows(connection, "sales")[0])
+        if not versioned:
+            connection.exec_driver_sql("DROP TABLE alembic_version")
+        assert recognize(connection) == "0012_growth_indexes"
+    upgrade_database(pg_engine, dry_run=True)
+    with pg_engine.connect() as connection:
+        assert "name" not in rows(connection, "sales")[0]
+        assert current_revision(connection) == ("0012_growth_indexes" if versioned else None)
+    assert upgrade_database(pg_engine)["to"] == HEAD == "0013_sale_name"
+    check_database(pg_engine)
+    with pg_engine.begin() as connection:
+        after = dict(rows(connection, "sales")[0])
+        assert after.pop("name") is None
+        assert after == before
+        connection.execute(text("UPDATE sales SET name=:name"), {"name": "Mesa 4"})
+    assert upgrade_database(pg_engine)["from"] == HEAD
+    with pg_engine.connect() as connection:
+        assert rows(connection, "sales")[0]["name"] == "Mesa 4"
+
+
 def test_empty_upgrade_idempotent_and_readonly_startup(pg_engine):
     result = upgrade_database(pg_engine)
     assert result["from"] == "empty"
@@ -305,6 +333,7 @@ def test_order_idempotency_upgrade_from_0007(pg_engine):
 def test_previous_unversioned_orm_still_adoptable(pg_engine):
     Base.metadata.create_all(pg_engine)
     with pg_engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE sales DROP COLUMN name")
         connection.exec_driver_sql("DROP TABLE order_creations")
         # Índices de 0012_growth_indexes (los parciales de orders caen con cancelled_at).
         connection.exec_driver_sql("DROP INDEX ix_products_org_updated, ix_products_org_name, ix_products_org_price, ix_products_org_pending_updated, ix_sales_org_date_created")

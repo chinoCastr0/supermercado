@@ -4500,6 +4500,179 @@
       "special": [
         false
       ]
+    },
+    "sales_0013": {
+      "columns": {
+        "cashier": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(255)"
+          }
+        ],
+        "change": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "client_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(36)"
+          }
+        ],
+        "created_at": [
+          {
+            "computed": null,
+            "default": "CURRENT_TIMESTAMP",
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          },
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "date": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "DATE"
+          }
+        ],
+        "id": [
+          {
+            "computed": null,
+            "default": "<owned serial>",
+            "identity": null,
+            "nullable": false,
+            "type": "INTEGER"
+          }
+        ],
+        "organization_id": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "VARCHAR(64)"
+          }
+        ],
+        "paid": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "total": [
+          {
+            "computed": null,
+            "default": null,
+            "identity": null,
+            "nullable": false,
+            "type": "NUMERIC(12, 2)"
+          }
+        ],
+        "name": [
+          {
+            "type": "VARCHAR(80)",
+            "nullable": true,
+            "default": null,
+            "identity": null,
+            "computed": null
+          }
+        ]
+      },
+      "constraints": [
+        [
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "date"
+            ],
+            1,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "date",
+              "created_at",
+              "id"
+            ],
+            4,
+            null
+          ],
+          [
+            false,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id"
+            ],
+            1,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "client_id"
+            ],
+            2,
+            null
+          ],
+          [
+            true,
+            true,
+            true,
+            "btree",
+            [
+              "organization_id",
+              "id"
+            ],
+            2,
+            null
+          ]
+        ]
+      ],
+      "special": [
+        false
+      ]
     }
   },
   "revisions": {
@@ -4643,6 +4816,22 @@
       "products": "products_0012",
       "sale_items": "sale_items_0011",
       "sales": "sales_0012",
+      "order_creations": "order_creations_0008",
+      "order_events": "order_events_0011",
+      "order_payments": "order_payments_0011",
+      "cash_closure_events": "cash_closure_events_0011"
+    },
+    "0013_sale_name": {
+      "cash_closures": "cash_closures_0007_revisions",
+      "member_roles": "member_roles_0003_roles",
+      "missing_products": "missing_products_0002_organizations",
+      "orders": "orders_0012",
+      "print_batch_items": "print_batch_items_0001_legacy",
+      "print_batches": "print_batches_0002_organizations",
+      "product_price_changes": "product_price_changes_0002_organizations",
+      "products": "products_0012",
+      "sale_items": "sale_items_0011",
+      "sales": "sales_0013",
       "order_creations": "order_creations_0008",
       "order_events": "order_events_0011",
       "order_payments": "order_payments_0011",

@@ -14,6 +14,7 @@ class Sale(Base):
     organization_id: Mapped[str] = mapped_column(String(64), index=True)
     client_id: Mapped[str] = mapped_column(String(36))
     cashier: Mapped[str] = mapped_column(String(255))
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     date: Mapped[date] = mapped_column(Date, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))

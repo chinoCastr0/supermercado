@@ -4,7 +4,7 @@ import { SaleRejectedError, salesApi } from "../api/sales";
 import { formatMoney } from "../utils/money";
 import { productsApi } from "../api/products";
 import type { ScannerLookupOutcome } from "../components/BarcodeScanner";
-import { addManual, addScan, changeQuantity, removeLine, restoreSale, saleTotal, type CashSale } from "../utils/cashRegister";
+import { addManual, addScan, changeQuantity, paymentBalance, removeLine, restoreSale, saleTotal, type CashSale } from "../utils/cashRegister";
 
 export function useCashRegister(storageKey: string) {
   const [sale, setSale] = useState<CashSale>(() => {
@@ -74,6 +74,10 @@ export function useCashRegister(storageKey: string) {
     ...sale, notice, highlight, pending, scan, saving, resultNotice, dismissNotice: () => setResultNotice(null),
     finalize: async () => {
       if (submitting.current || pending || !sale.lines.length) return;
+      if (!paymentBalance(saleTotal(sale.lines), sale.paid)?.enough) {
+        setResultNotice({ kind: "error", message: "Ingresá un pago válido mayor o igual al total para finalizar." });
+        return;
+      }
       submitting.current = true; setSaving(true);
       const submitted = { ...sale, submitted: true };
       setSale(submitted);
@@ -94,9 +98,13 @@ export function useCashRegister(storageKey: string) {
       const lineId = crypto.randomUUID();
       setSale((previous) => ({ ...previous, lines: addManual(previous.lines, name, price, lineId) }));
     },
+    setName: (name: string) => setSale((previous) => previous.submitted || submitting.current || !previous.lines.length ? previous : { ...previous, name }),
     setPaid: (paid: string) => setSale((previous) => ({ ...previous, paid })),
     setQuantity: (id: string, quantity: string) => setSale((previous) => ({ ...previous, lines: changeQuantity(previous.lines, id, quantity) })),
-    remove: (id: string) => setSale((previous) => ({ ...previous, lines: removeLine(previous.lines, id) })),
+    remove: (id: string) => setSale((previous) => {
+      const lines = removeLine(previous.lines, id);
+      return { ...previous, lines, name: lines.length ? previous.name : "" };
+    }),
     reset: () => {
       generation.current += 1;
       queue.current = Promise.resolve();

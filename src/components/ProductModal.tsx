@@ -24,6 +24,7 @@ import { getPriceChange, normalizeMoneyInput } from "../utils/money";
 import type { ProductFormAccess } from "../utils/permissions";
 import { Modal } from "./Modal";
 import { PriceCalculator } from "./PriceCalculator";
+import type { OfferItem } from "../utils/offerQueue";
 import { OfferTicketModal } from "./OfferTicketModal";
 
 const EMPTY_DRAFT: ProductDraft = {
@@ -40,6 +41,7 @@ type Props = {
   access: ProductFormAccess;
   isSaving: boolean;
   onClose: () => void;
+  onAddOffer: (item: OfferItem) => void;
   onSave: (payload: ProductPayload, productId?: number) => Promise<boolean>;
 };
 
@@ -52,6 +54,7 @@ export function ProductModal({
   isSaving,
   onClose,
   onSave,
+  onAddOffer,
 }: Props) {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isOfferOpen, setIsOfferOpen] = useState(false);
@@ -105,7 +108,7 @@ export function ProductModal({
       onClose();
   };
   if (isOfferOpen && product) {
-    return <OfferTicketModal product={product} onClose={() => setIsOfferOpen(false)} />;
+    return <OfferTicketModal onAdd={item => { onAddOffer(item); onClose(); }} product={product} onClose={() => setIsOfferOpen(false)} />;
   }
   return (
     <Modal titleId="product-modal-title" isBusy={isSaving} onClose={onClose} className="product-modal">

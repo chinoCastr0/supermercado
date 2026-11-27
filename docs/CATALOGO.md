@@ -2,20 +2,33 @@
 
 ## Crear oferta
 
-Desde **Editar producto → Crear oferta**, ingresá el texto de la promoción y la
-cantidad de copias; luego elegí **Generar PDF** para previsualizarlo y descargarlo.
-Podés volver a editar la promoción o regresar al borrador del producto.
-El ticket usa los datos guardados: guardá primero los cambios del producto si
-querés que aparezcan en el PDF. El precio por kg/L/unidad corresponde al precio
-guardado; el texto libre de la promoción no recalcula ese valor. Si no hay peso
-y unidad disponibles, ese dato se omite.
+Desde **Editar producto ? Crear oferta**, complet? la promoci?n y las copias y
+seleccion? **Agregar a la cola**. No se genera un PDF todav?a. Producto y texto
+id?nticos (sin espacios extremos) se fusionan sumando copias; textos distintos
+conservan entradas separadas. **Ofertas pendientes (N)** muestra el total de tickets.
 
-`POST /offers/ticket` recibe `{ "product_id": 123, "promo_text": "2x1", "copies": 2 }`
-y devuelve `application/pdf` con nombre de descarga en `Content-Disposition`.
-Se admiten de 1 a 1000 copias y hasta 500 caracteres de promoción no vacía.
-Los productos inexistentes devuelven 404; los datos inválidos o códigos de barras
-no representables devuelven 422. No se crean ofertas persistidas ni lotes de
-impresión, ni se modifica el producto o su estado de impresión.
+La cola permite editar y guardar cada entrada, quitarla o vaciarla. Indica el total
+de hojas (ceil(tickets / 4)). **Generar PDF** muestra un ?nico documento A4 apaisado,
+2 ? 2, en orden y mezclando productos. Descargar o cerrar la vista previa conserva
+la cola; solo **S?, se imprimieron** la vac?a despu?s de la pregunta
+**?Se imprimieron las ofertas?**. Guard? las ediciones antes de generar.
+
+Se persiste ?nicamente en localStorage, con clave `offer-queue:v1:<orgId>`.
+AuthGate remonta al cambiar de organizaci?n. Un fallo de almacenamiento se informa;
+no se simula un guardado ni se sobrescribe una cola ilegible. No se sincroniza entre
+dispositivos. El PDF usa los datos actuales guardados del producto; el texto libre
+no modifica el precio por kg/L/unidad, que se omite si falta presentaci?n.
+
+`POST /offers/tickets` recibe:
+`{ "items": [{ "product_id": 123, "promo_text": "2x1", "copies": 2 }] }`.
+Admite de 1 a 100 entradas, promociones no vac?as de hasta 500 caracteres,
+1?1000 copias por entrada y como m?ximo 1000 tickets totales. Devuelve
+`application/pdf` y `Content-Disposition`. Requiere LABELS_PRINT y consulta cada
+producto con get_owned y for_org. Un producto inexistente o ajeno devuelve 404;
+un c?digo no representable devuelve 422. El detalle identifica `item_index`
+(base cero), `product_id` y `message`; la UI marca la entrada y conserva la cola.
+Los errores de esquema/l?mites devuelven 422. No se crean tablas, ofertas, lotes ni
+se modifica el estado de impresi?n de productos. El endpoint singular fue retirado.
 
 ## Reglas que no deben romperse
 

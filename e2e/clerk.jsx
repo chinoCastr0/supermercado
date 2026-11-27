@@ -13,7 +13,7 @@ export function useAuth() {
 export const getToken = async () => `e2e:${identity.org}:${identity.role}`;
 export const useClerk = () => ({ session: {} });
 export const ClerkProvider = ({ children }) => children;
-export const UserButton = () => <span>Sesión de prueba</span>;
+export const UserButton = ({ showName }) => <button type="button" style={{ minHeight: 44, flex: 1 }} aria-label="Sesión de prueba"><span aria-hidden="true">◉ </span>{showName && "Usuario de prueba"}</button>;
 export function OrganizationSwitcher() {
   useSyncExternalStore(subscribe, snapshot);
   const base = identity.org.slice(0, -1);

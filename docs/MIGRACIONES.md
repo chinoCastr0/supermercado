@@ -42,9 +42,12 @@ Etapas congeladas en `backend/alembic/versions` y `backend/schema_migrations/sql
 10. `0010_closure_history`: eventos de confirmación/reapertura de caja y
     estado inicial legado; no reconstruye confirmaciones anteriores.
 11. `0011_tenant_relations`: unicidades y FKs compuestas por organización.
-12. `0012_growth_indexes` (head): sólo índices para páginas, agregados y
+12. `0012_growth_indexes`: sólo índices para páginas, agregados y
     pendientes (ver índices abajo). No modifica filas; se adopta también un
     esquema ORM de 0011 sin versión.
+13. `0013_sale_name` (head): agrega `sales.name VARCHAR(80) NULL`. Conserva
+    ventas y totales existentes, con nombre NULL. Adopta también el ORM de 0012
+    sin versión; no cambia identidad ni idempotencia.
 
 Sólo 0001–0005 pueden existir sin versión (SQL histórico). Un esquema sin
 versión creado con `Base.metadata.create_all` de los modelos actuales se adopta

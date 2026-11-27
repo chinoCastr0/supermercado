@@ -18,6 +18,7 @@ def legacy_engine(pg_engine):
     engine = pg_engine
     database.Base.metadata.create_all(engine)
     with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE sales DROP COLUMN name")
         connection.execute(text(
             "ALTER TABLE products ADD COLUMN active BOOLEAN NOT NULL DEFAULT FALSE"
         ))

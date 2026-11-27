@@ -1,5 +1,5 @@
 {
-  "name": "Inventario del Supermercado",
+  "name": "Inventario de negocio",
   "short_name": "Inventario",
   "description": "Panel de inventario y administración de productos del supermercado",
   "lang": "es-AR",
@@ -12,16 +12,16 @@
   "categories": ["business", "productivity"],
   "icons": [
     {
-      "src": "/pwa-192x192.png",
+      "src": "/favicon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "/favicon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

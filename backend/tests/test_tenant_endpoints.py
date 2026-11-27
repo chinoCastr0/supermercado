@@ -114,7 +114,7 @@ def test_foreign_ids_are_indistinguishable_from_missing(api):
         assert actual.json()==missing.json(),path
     assert c.put('/members/foreign/role',json={'role':'org:encargado'}).status_code==404
     for id in (p,999999):
-        assert c.post('/offers/ticket',json={'product_id':id,'promo_text':'2x1'}).status_code==404
+        assert c.post('/offers/tickets',json={'items':[{'product_id':id,'promo_text':'2x1'}]}).status_code==404
         assert c.post('/missing-products',json={'name':'Similar','product_id':id}).status_code==422
         assert c.post('/sales',json={'client_id':str(uuid4()),'items':[{'kind':'product','product_id':id,'quantity':1,'price':'1.00'}]}).status_code==422
 

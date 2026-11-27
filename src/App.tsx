@@ -6,6 +6,10 @@
  * Los botones se ocultan según los permisos de Clerk de la organización activa;
  * el backend vuelve a exigirlos y un 403 se muestra en NoticeBanner.
  */
+import { ProductActions } from "./components/ProductActions";
+import { useOfferQueue } from "./hooks/useOfferQueue";
+import { ticketCount } from "./utils/offerQueue";
+import { OfferQueueModal } from "./components/OfferQueueModal";
 import { Skeleton } from "./components/Skeleton";
 import { useAuth } from "@clerk/react";
 import { CashView } from "./components/CashView";
@@ -40,6 +44,8 @@ const BarcodeScanner = lazy(() =>
 /** Compone las vistas manteniendo el estado del inventario entre navegaciones. */
 function App() {
   const { userId, orgId } = useAuth();
+  const offerQueue = useOfferQueue(orgId ?? "");
+  const [offerQueueOpen, setOfferQueueOpen] = useState(false);
   const [view, setView] = useState<AppView>("productos");
   const {
     inventory, can, query, setQuery, debouncedQuery,
@@ -53,13 +59,11 @@ function App() {
     markSelection, deleteProduct, openBulkPrice, applyBulkPrice, deleteSelected,
   } = useInventoryController(view);
 
+  const openScanner = () => setModal("scanner");
   return (
     <Layout
       view={view}
       onNavigate={setView}
-      onImport={() => {
-        if (can.canManageProducts) setModal("import");
-      }}
       onRefresh={() => {
         if (view === "productos") void inventory.load();
       }}
@@ -75,17 +79,17 @@ function App() {
             <h1>Productos</h1>
             <p>Consultá y administrá todo tu inventario desde un solo lugar.</p>
           </div>
-          <div className="heading-actions">
+          <ProductActions canManage={can.canManageProducts} modalOpen={offerQueueOpen || !!modal || !!bulkPriceProducts || !!labelPreview} onScan={openScanner} onCreate={createProduct}>
             <button
               className="button secondary scan-button"
               type="button"
-              onClick={() => setModal("scanner")}
+              onClick={openScanner}
             >
               <Icon name="scan" /> <span>Escanear</span>
             </button>
             {can.canExportRegister && (
               <button
-                className="button secondary"
+                className="button secondary heading-action-desktop"
                 type="button"
                 aria-busy={inventory.isExporting} disabled={inventory.isExporting}
                 onClick={() => void inventory.exportRegister()}
@@ -96,7 +100,7 @@ function App() {
             {can.canManageProducts && (
               <>
                 <button
-                  className="button secondary"
+                  className="button secondary heading-action-desktop"
                   type="button"
                   onClick={() => setModal("import")}
                 >
@@ -111,8 +115,10 @@ function App() {
                 </button>
               </>
             )}
-          </div>
+          </ProductActions>
         </div>
+        {offerQueue.error && <p role="alert">{offerQueue.error}</p>}
+        {can.canPrintLabels && ticketCount(offerQueue.items) > 0 && <button className="button secondary offer-queue-button" type="button" onClick={() => setOfferQueueOpen(true)}>Ofertas pendientes ({ticketCount(offerQueue.items)})</button>}
         {inventory.notice && (
           <NoticeBanner
             notice={inventory.notice}
@@ -134,10 +140,9 @@ function App() {
                   : `${summary.pending} pendientes en los resultados actuales`}
               </span>
             </div>
-            <div>
-              {selectedCount > 0 && (
-                <>
-                  {manualSelection && can.canEditPrices && (
+            <div className="print-actions">
+              <div className="selection-actions" data-active={selectedCount > 0} data-manual={manualSelection} inert={selectedCount === 0}>
+                  {can.canEditPrices && (
                     <button
                       className="button secondary"
                       type="button"
@@ -147,7 +152,7 @@ function App() {
                       Cambiar precio
                     </button>
                   )}
-                  {manualSelection && can.canManageProducts && (
+                  {can.canManageProducts && (
                     <button
                       className="button danger"
                       type="button"
@@ -165,10 +170,9 @@ function App() {
                   >
                     Limpiar selección
                   </button>
-                </>
-              )}
+              </div>
               {can.canPrintLabels && (
-                <>
+                <div className="print-fixed-actions">
                   <button
                     className="button secondary"
                     type="button"
@@ -206,11 +210,11 @@ function App() {
                       ? "Generando…"
                       : "Generar carteles"}
                   </button>
-                </>
+                </div>
               )}
             </div>
           </div>
-          <div className="table-toolbar">
+          <div className="table-toolbar product-toolbar">
             <div>
               <h2 id="table-title">Base de productos</h2>
               <p>
@@ -259,6 +263,7 @@ function App() {
         </section>
       </section>
       )}
+      {offerQueueOpen && can.canPrintLabels && <OfferQueueModal items={offerQueue.items} onChange={offerQueue.replace} onClose={() => setOfferQueueOpen(false)} />}
       {modal === "product" && (
         <ProductModal
           key={editing?.id ?? `new-${newProductBarcode || "blank"}`}
@@ -269,6 +274,7 @@ function App() {
           isSaving={inventory.isSaving}
           onClose={closeProductModal}
           onSave={saveProduct}
+          onAddOffer={offerQueue.add}
         />
       )}
       {modal === "import" && (

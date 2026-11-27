@@ -3,7 +3,7 @@ import { moneyCents, multiplyMoney, normalizeMoneyInput, subtractMoney, sumMoney
 
 export type CashProduct = { id: number; barcode: string; name: string; price: string };
 export type CashLine = { lineId: string; name: string; barcode: string; price: string; quantity: number } & ({ kind: "product"; productId: number } | { kind: "manual" });
-export type CashSale = { lines: CashLine[]; paid: string; clientId: string; submitted?: boolean };
+export type CashSale = { lines: CashLine[]; paid: string; name?: string | null; clientId: string; submitted?: boolean };
 
 export function normalizeQuantity(value: string | number): number {
   const text = String(value);
@@ -51,13 +51,14 @@ export function addManual(lines: readonly CashLine[], name: string, rawPrice: st
   if (!price) throw new Error("Ingresá un importe mayor que cero.");
   return [{ kind: "manual", lineId, name: name.trim() || "Producto manual", barcode: "", price, quantity: 1 }, ...lines];
 }
-/** Descarta versiones anteriores y datos corruptos del almacenamiento. */
+/** Acepta borradores válidos sin nombre; descarta formatos incompatibles o corruptos. */
 export function restoreSale(raw: string | null, fallbackId: string): CashSale {
   const empty: CashSale = { lines: [], paid: "", clientId: fallbackId };
   try {
     const value = JSON.parse(raw ?? "null");
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!value || !Array.isArray(value.lines) || typeof value.paid !== "string" || !uuid.test(value.clientId)) return empty;
+    if (value.name != null && (typeof value.name !== "string" || value.name.length > 80)) return empty;
     const ids = new Set<string>();
     const products = new Set<number>();
     for (const line of value.lines) {
@@ -72,6 +73,6 @@ export function restoreSale(raw: string | null, fallbackId: string): CashSale {
       }
       ids.add(line.lineId);
     }
-    return { lines: value.lines, paid: value.paid, clientId: value.clientId, ...(value.submitted === true ? { submitted: true } : {}) };
+    return { lines: value.lines, paid: value.paid, ...(value.lines.length && value.name != null ? { name: value.name } : {}), clientId: value.clientId, ...(value.submitted === true ? { submitted: true } : {}) };
   } catch { return empty; }
 }

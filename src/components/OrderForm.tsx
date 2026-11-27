@@ -3,7 +3,7 @@ import { persistOrderAttempt, restoreOrderAttempt, submitOrderAttempt, type Orde
 import type { Order, OrderWrite } from "../types/order";
 import type { OrderBase, OrderSaveResult } from "../hooks/useOrders";
 import { orderConflictFields, orderDraft, type RevisionConflict } from "../utils/conflicts";
-import { businessToday, isBusinessDay, splitPayment } from "../utils/orders";
+import { businessToday, formatOrderDate, isBusinessDay, splitPayment } from "../utils/orders";
 import { moneyCents, normalizeMoneyInput } from "../utils/money";
 import { Modal } from "./Modal";
 import { OrderDatePicker } from "./OrderDatePicker";
@@ -96,7 +96,7 @@ export function OrderForm({ order, storageKey, suppliers, busy, error, onClose, 
         <label>Monto total<input disabled={Boolean(order && form.payment_status === "paid")} required inputMode="decimal" value={form.total} onChange={e => changePayment(e.target.value, form.payment_method)} /></label>
         <label>Fecha del pedido<input required type="date" value={form.order_date} onChange={e => set("order_date", e.target.value)} /></label>
         <OrderDatePicker value={form.expected_date} min={form.order_date} onChange={value => set("expected_date", value)} />
-        {order && <p>Prevista original: {order.original_expected_date} · Reprogramaciones: {order.reschedule_count}</p>}
+        {order && <p>Prevista original: {formatOrderDate(order.original_expected_date)} · Reprogramaciones: {order.reschedule_count}</p>}
         <label>Entrega<select value={String(form.delivered)} onChange={e => set("delivered", e.target.value === "true")}><option value="false">No llegó</option><option value="true">Llegó</option></select></label>
         <label>Pago<select disabled={Boolean(order)} value={form.payment_status} onChange={e => set("payment_status", e.target.value as OrderWrite["payment_status"])}><option value="debt">Deuda</option><option value="paid" disabled>Pagado (requiere confirmaci?n de pago)</option></select></label>
         <label>Medio de pago<select disabled={Boolean(order && form.payment_status === "paid")} value={form.payment_method} onChange={e => changePayment(form.total, e.target.value as OrderWrite["payment_method"])}><option value="cash">Efectivo</option><option value="mp">Mercado Pago</option><option value="mixed">Mitad y mitad / personalizado</option></select></label>
