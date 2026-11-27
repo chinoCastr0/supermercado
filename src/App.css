@@ -150,7 +150,7 @@ tbody tr:has(input[type="checkbox"]:checked) { background: var(--accent-soft); }
 .inline-input { width: 100%; }
 
 /* Diálogos: encabezado y pie persistentes, cuerpo desplazable. */
-.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--page-gutter); background: var(--overlay); backdrop-filter: blur(4px); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--page-gutter); background: var(--overlay); }
 .modal { width: min(100%, 540px); max-height: calc(100dvh - 2 * var(--page-gutter)); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: calc(var(--space-12) * 2); padding: 0 var(--card-padding); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-lg); animation: modal-in var(--duration-normal) var(--ease); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .modal-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin: 0 calc(-1 * var(--card-padding)) var(--space-5); padding: var(--card-padding); border-bottom: 1px solid var(--line); background: var(--surface); }
