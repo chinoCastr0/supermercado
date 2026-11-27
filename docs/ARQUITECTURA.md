@@ -419,14 +419,53 @@ organización. La regla y sus pruebas negativas no cambian.
 
 ## Sistema visual
 
-Inter como única familia de UI, neutros zinc de 50 a 950 y acento índigo. Tokens
-en `src/index.css`: colores semánticos y superficies por tema, tipografía,
-espaciado de 4 px, radios, sombras y transiciones de 150–180 ms.
+Dos ejes independientes en `<html>`: modo (`data-theme="light|dark"`, ausente
+para Sistema) e identidad (`data-identity="pastel"`, ausente para Actual).
+Actual y Sistema son los valores predeterminados. `src/utils/appearance.ts`
+valida valores cerrados y persiste cada eje en `supermercado-theme` y
+`supermercado-identity`, tolerando almacenamiento bloqueado. El script de
+`index.html` aplica ambas preferencias antes del primer pintado y debe conservar
+los mismos valores permitidos. No hay Context ni remonte del árbol de negocio.
 
-El tema inicial sigue `prefers-color-scheme`. El control recorre sistema,
-claro y oscuro; la preferencia se guarda dentro de try/catch. El HTML aplica
-la preferencia antes de montar React. Clerk hereda los tokens mediante
-`ClerkProvider.appearance`, incluidos autenticación, organización y usuario.
+`ThemeToggle` abre dos grupos de radios nativos: identidad y apariencia. Incluye
+muestras CSS, check y texto, navegación con flechas, Escape con devolución de foco
+y cierre por clic exterior. Su estado es local. Elegir una opción conserva el
+panel de configuración; el primer Escape cierra el selector y el siguiente, el
+panel padre. Se reutiliza en autenticación y configuración.
+
+Actual conserva Inter, neutros zinc e índigo. Pastel usa crema, oliva y marrones
+cálidos, con bloques de tokens claros, oscuros y Sistema en `src/index.css`.
+Los componentes siguen consumiendo los mismos semánticos. `--nav-active-bg` y
+`--nav-active-ink` permiten la navegación oliva; `--total-bg` y `--total-padding`
+destacan el total de Caja. En Actual equivalen a los valores anteriores.
+Espaciado y densidad se mantienen. Los radios de Pastel son de 10, 14 y 16 px.
+
+Nunito Sans variable (200–900, subconjunto latino que incluye español) vive en
+`src/assets/fonts/nunito-sans-latin-variable.woff2`: 31.076 bytes, licencia OFL
+adyacente, obtenida de Google Fonts. Usa `font-display: swap`; sólo Pastel la
+solicita para renderizar. El Service Worker precachea todo `dist`, incluida esa
+fuente incluso bajo Actual: disponibilidad sin red y ausencia total de descarga
+en Actual no son simultáneamente posibles con este contrato de precache.
+Inter conserva su import de Google Fonts; eliminar esa dependencia remota queda
+como deuda. No se modifica el manifest ni la generación de PDFs o etiquetas.
+
+Ambas identidades evitan blur, filtros y degradados; la elevación usa bordes y
+una sombra corta de una capa (`--shadow-lg`). Los cambios de color son inmediatos;
+las animaciones usan opacity/transform de 150–180 ms y respetan movimiento
+reducido. Clerk hereda los tokens mediante `ClerkProvider.appearance`, incluidos
+autenticación, organización y usuario.
+
+Los pares críticos de texto de Pastel superan 4,5:1; foco y bordes de controles
+superan 3:1 en claro y oscuro. Actual conserva una deuda previa: `--border-strong`
+contra `--surface` da aproximadamente 1,48:1 en claro y 1,70:1 en oscuro. No se
+certifica AA integral mientras se preserve ese contraste; corregirlo requiere
+ampliar el alcance de «Actual sin cambios». Deshabilitados conservan la opacidad
+vigente y no son indicadores interactivos de foco.
+
+Para una tercera identidad: añadir sus bloques de tokens (incluido Sistema),
+un valor permitido en `appearance.ts`, la validación inicial de `index.html`,
+su etiqueta y muestra en el selector. Ampliar la matriz de pruebas. No agregar
+condicionales de tema a pantallas ni duplicar componentes.
 
 `src/App.css` se organiza por navegación, controles, indicadores, tablas,
 faltantes, diálogos, cámara y breakpoints. Se eliminaron estilos anteriores
