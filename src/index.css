@@ -158,3 +158,7 @@ table, .price, .stat-card strong, .bulk-summary, .bulk-price-change, .pagination
   :root { --page-gutter: var(--space-4); --card-padding: var(--space-4); --section-gap: var(--space-4); --form-gap: var(--space-3); }
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-height); }
+
+/* Muestras constantes: muestran cada identidad independientemente de la que est? activa. */
+.palette-actual { --sample-canvas: #fafafa; --sample-accent: #4f46e5; --sample-warm: #a5b4fc; }
+.palette-pastel { --sample-canvas: #f4eee3; --sample-accent: #5f7a3a; --sample-warm: #f2b78f; }

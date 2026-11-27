@@ -104,8 +104,8 @@ export function Layout({
             <Icon name="settings" />
           </button>
           <div ref={settingsPanel} id="sidebar-settings" className="sidebar-settings"
-            role="region" aria-label="Configuración del espacio" hidden={!settingsOpen} onChange={closeSettings}>
-            <div className="settings-theme" onClick={closeSettings}><span>Tema</span><ThemeToggle /></div>
+            role="region" aria-label="Configuración del espacio" hidden={!settingsOpen}>
+            <div className="settings-theme"><span>Tema</span><ThemeToggle /></div>
             {/* Invitar, cambiar roles y quitar miembros aparecen dentro del
                 perfil de la organización sólo con org:sys_memberships:manage
                 (admin); el resto ve la lista de miembros en modo lectura. */}

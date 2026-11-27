@@ -8,10 +8,14 @@
   <head>
     <meta charset="UTF-8" />
     <script>
+      // Mantener los valores sincronizados con src/utils/appearance.ts para evitar destellos.
       try {
         const theme = localStorage.getItem("supermercado-theme");
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
       } catch { /* El tema del sistema funciona sin almacenamiento local. */ }
+      try {
+        if (localStorage.getItem("supermercado-identity") === "pastel") document.documentElement.dataset.identity = "pastel";
+      } catch { /* La identidad Actual funciona sin almacenamiento local. */ }
     </script>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
