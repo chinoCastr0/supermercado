@@ -1,4 +1,4 @@
-/** Las preferencias cambian atributos sin remontar formularios ni la sesi?n. */
+/** Las preferencias cambian atributos sin remontar formularios ni la sesión. */
 import { useEffect, useId, useRef, useState } from "react";
 import { applyPreference, identities, themes, validIdentity, validTheme } from "../utils/appearance";
 import { Icon } from "./Icon";
@@ -24,7 +24,7 @@ export function ThemeToggle() {
   }, [open]);
   return <div className="appearance-control" ref={container} onKeyDown={event => {
     if (event.key === "Escape" && open) {
-      // El Escape interior cierra s?lo este nivel, no la configuraci?n padre.
+      // El Escape interior cierra sólo este nivel, no la configuración padre.
       event.preventDefault(); event.stopPropagation(); close();
     }
   }}>

@@ -30,7 +30,15 @@ for (const width of [1440, 375]) {
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
     await trigger.click();
-    await panel.getByRole("button", { name: /^Tema / }).click();
+    const appearanceTrigger = panel.getByRole("button", { name: /^Tema / });
+    await appearanceTrigger.click();
+    await panel.getByRole("radio", { name: "Pastel", exact: true }).check();
+    await expect(panel).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-identity", "pastel");
+    await page.keyboard.press("Escape");
+    await expect(appearanceTrigger).toBeFocused();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
     await trigger.click();

@@ -24,6 +24,6 @@ export function applyPreference(axis: "theme" | "identity", value: unknown,
   const next = axis === "theme" ? validTheme(value) : validIdentity(value);
   if (next === "system" || next === "actual") delete attributes[axis];
   else attributes[axis] = next;
-  try { source?.setItem("supermercado-" + axis, next); } catch { /* Sigue activa en esta sesi?n. */ }
+  try { source?.setItem("supermercado-" + axis, next); } catch { /* Sigue activa en esta sesión. */ }
   return next;
 }

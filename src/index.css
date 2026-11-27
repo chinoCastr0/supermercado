@@ -82,7 +82,7 @@
   --error: var(--error-dark); --error-soft: var(--error-bg-dark);
   --info: var(--info-dark); --info-soft: var(--info-bg-dark);
 }
-/* La identidad s?lo redefine tokens: las pantallas y sus estados son compartidos. */
+/* La identidad sólo redefine tokens: las pantallas y sus estados son compartidos. */
 :root[data-identity="pastel"] {
   color-scheme: light;
   --canvas: #f4eee3; --surface: #fffbf4; --surface-subtle: #eee5d7;
@@ -159,6 +159,6 @@ table, .price, .stat-card strong, .bulk-summary, .bulk-price-change, .pagination
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-height); }
 
-/* Muestras constantes: muestran cada identidad independientemente de la que est? activa. */
+/* Muestras constantes: muestran cada identidad independientemente de la que esté activa. */
 .palette-actual { --sample-canvas: #fafafa; --sample-accent: #4f46e5; --sample-warm: #a5b4fc; }
 .palette-pastel { --sample-canvas: #f4eee3; --sample-accent: #5f7a3a; --sample-warm: #f2b78f; }

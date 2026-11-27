@@ -1,3 +1,4 @@
+import { setAppearance } from "./appearance-helpers.mjs";
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
@@ -9,16 +10,17 @@ const products = [
   ["Aceite de girasol 1,5 litros", "4000"],
 ];
 
-for (const [device, width, height] of [["desktop", 1440, 1000], ["tablet", 900, 1000], ["celular", 375, 812]]) {
-  test(`Caja: capturas comparables en ${device}`, async ({ page }) => {
+for (const identity of ["actual", "pastel"]) for (const theme of ["light", "dark"]) for (const [device, width, height] of [["desktop", 1440, 1000], ["tablet", 900, 1000], ["celular", 390, 812]]) {
+  test(`Caja: capturas comparables en ${device} ${identity} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.route(/^https:\/\//, route => route.abort());
     await page.addInitScript(org => sessionStorage.setItem("e2e-identity", JSON.stringify({ org, role: "admin" })), `org_e2e_${randomUUID().replaceAll("-", "")}_a`);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Navegación principal" }).getByRole("button", { name: "Caja", exact: true }).click();
+    await setAppearance(page, { identity, theme, system: theme });
     const capture = async state => {
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: `test-results/caja-ui/${process.env.CASH_CAPTURE_STAGE || "despues"}/${device}-${state}.png`, fullPage: true });
+      await page.screenshot({ path: `test-results/caja-ui/${process.env.CASH_CAPTURE_STAGE || "despues"}/${device}-${identity}-${theme}-${state}.png`, fullPage: true });
     };
     await capture("vacia");
     for (const [name, price] of products) {
@@ -41,7 +43,7 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["tablet", 900, 
       return [...el.querySelectorAll("label, small, button, input")].filter(node => node.getClientRects().length && parseFloat(getComputedStyle(node).fontSize) < minimum).map(node => node.textContent);
     });
     expect(smallText).toEqual([]);
-    if (width === 375) {
+    if (width === 390) {
       for (const button of await page.getByRole("region", { name: "Caja", exact: true }).getByRole("button").all()) {
         if (await button.isVisible()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
       }
@@ -60,7 +62,7 @@ for (const [device, width, height] of [["desktop", 1440, 1000], ["tablet", 900, 
       const panelBox = await payment.boundingBox();
       expect(panelBox.y).toBeGreaterThanOrEqual(0);
       expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(450);
-      await page.screenshot({ path: "test-results/caja-ui/despues/celular-area-reducida.png" });
+      await page.screenshot({ path: `test-results/caja-ui/despues/celular-${identity}-${theme}-area-reducida.png` });
     } else {
       const list = await page.getByRole("region", { name: "Productos de la venta" }).boundingBox();
       expect(list.x + list.width).toBeLessThanOrEqual((await payment.boundingBox()).x);

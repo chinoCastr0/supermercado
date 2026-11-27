@@ -1,4 +1,5 @@
-﻿import { test, expect } from '@playwright/test';
+import { appearances, setAppearance } from "./appearance-helpers.mjs";
+import { test, expect } from '@playwright/test';
 for (const width of [320,375,760,761]) for (const role of ['admin','member']) {
  test(`Productos FAB ${width} ${role}`,async({page})=>{
   await page.setViewportSize({width,height:812});
@@ -10,8 +11,8 @@ for (const width of [320,375,760,761]) for (const role of ['admin','member']) {
   await expect(heading.locator('.heading-action-desktop').first()).toBeHidden();
   expect((await heading.getByRole('button',{name:'Escanear',exact:true}).boundingBox()).height).toBeGreaterThan(44);
   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));await expect(fab).toBeVisible();
-  for(const theme of ['light','dark']) {
-   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+  for(const appearance of appearances) {
+   await setAppearance(page, appearance);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    const box=await fab.boundingBox(), sidebar=await page.locator('.sidebar').boundingBox();
    expect(box.y+box.height).toBeLessThanOrEqual(sidebar.y);

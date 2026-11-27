@@ -1,10 +1,11 @@
-﻿import { test, expect } from '@playwright/test';
-for (const width of [1280,900,600,375,320]) for (const theme of ['light','dark']) {
- test(`menu Caja ${width} ${theme}`, async ({page}) => {
+import { appearances, setAppearance } from "./appearance-helpers.mjs";
+import { test, expect } from '@playwright/test';
+for (const width of [1280,900,600,375,320]) for (const appearance of appearances) {
+ test(`menu Caja ${width} ${appearance.identity} ${appearance.theme} ${appearance.system}`, async ({page}) => {
   await page.setViewportSize({width,height:900});
   await page.route(/^https:\/\//,r=>r.abort());
   await page.goto('/');
-  await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+  await setAppearance(page, appearance);
   await page.getByRole('navigation').getByRole('button',{name:'Caja',exact:true}).click();
   const toggle=page.locator('.cash-title-toggle'), menu=page.locator('#cash-tabs');
   for (const name of ['Cobrar','Historial','Cierre']) {

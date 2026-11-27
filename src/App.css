@@ -597,7 +597,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .offer-queue-row label { display: grid; gap: var(--space-2); }
 .offer-queue-row textarea { width: 100%; }
 
-/* El selector se expande dentro de configuraci?n para no quedar recortado por su scroll. */
+/* El selector se expande dentro de configuración para no quedar recortado por su scroll. */
 .settings-theme { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
 .settings-theme .appearance-control { display: contents; }
 .appearance-control > .icon-button { min-width: 44px; min-height: 44px; }
