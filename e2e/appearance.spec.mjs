@@ -3,13 +3,15 @@ import { appearances, setAppearance } from "./appearance-helpers.mjs";
 
 test.beforeEach(async ({ page, request }) => {
   const org = `org_e2e_appearance_${crypto.randomUUID().replaceAll("-", "")}_a`;
-  await request.post("http://127.0.0.1:8019/products", {
+  const seeded = await request.post("http://127.0.0.1:8019/products", {
     headers: { Authorization: `Bearer e2e:${org}:admin` },
-    data: { barcode: "7790001234567", name: "Producto de control", price: "1234.50" },
+    data: { barcode: "7790001234567", name: "Producto prueba", price: "1234.50" },
   });
+  expect(seeded.status(), await seeded.text()).toBe(201);
   await page.addInitScript(org => sessionStorage.setItem("e2e-identity", JSON.stringify({ org, role: "admin" })), org);
   await page.route(/^https:\/\//, route => route.abort());
   await page.goto("/");
+  await expect(page.getByRole("checkbox", { name: "Seleccionar Producto prueba", exact: true })).toBeVisible();
 });
 async function openAppearance(page) {
   await page.getByRole("button", { name: "Configuración", exact: true }).click();
@@ -59,7 +61,7 @@ test("cambiar preferencias conserva el ticket y el pago sin remontar la venta", 
   }
 });
 test("formulario abierto conserva datos y nodo al cambiar atributos visuales", async ({ page }) => {
-  await page.getByRole("button", { name: "Nuevo producto", exact: true }).click();
+  await page.locator(".product-heading-actions").getByRole("button", { name: "Nuevo producto", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const field = dialog.getByPlaceholder("Ej. Yerba mate 1 kg");
   await field.fill("Borrador conservado");
@@ -95,7 +97,7 @@ for (const width of [390, 768, 1024, 1366, 1920]) {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await page.getByRole("navigation").getByRole("button", { name: "Productos", exact: true }).click();
-      await page.getByRole("button", { name: "Nuevo producto", exact: true }).click();
+      await page.locator(".product-heading-actions").getByRole("button", { name: "Nuevo producto", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
