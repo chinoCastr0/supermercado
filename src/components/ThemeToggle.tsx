@@ -30,7 +30,13 @@ export function ThemeToggle() {
   }}>
     <button ref={trigger} className="icon-button" type="button" aria-expanded={open}
       aria-controls={id} aria-label={"Tema " + themeLabels[theme].toLowerCase() + ". Identidad " + identityLabels[identity]}
-      title="Identidad visual y apariencia" onClick={() => open ? close() : setOpen(true)}>
+      title="Identidad visual y apariencia" onClick={() => {
+        if (open) { close(); return; }
+        // Los atributos siguen siendo la fuente de verdad aunque el control siga montado.
+        setTheme(validTheme(document.documentElement.dataset.theme));
+        setIdentity(validIdentity(document.documentElement.dataset.identity));
+        setOpen(true);
+      }}>
       <Icon name={theme === "system" ? "monitor" : theme === "light" ? "sun" : "moon"} />
     </button>
     {open && <div id={id} ref={panel} className="appearance-popover" role="region" aria-label="Preferencias visuales">

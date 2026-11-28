@@ -87,6 +87,8 @@ for (const width of [390, 768, 1024, 1366, 1920]) {
       await openAppearance(page);
       const panel = page.getByRole("region", { name: "Preferencias visuales" });
       await expect(panel).toBeInViewport();
+      await expect(panel.locator(`input[value="${appearance.identity}"]`)).toBeChecked();
+      await expect(panel.locator(`input[value="${appearance.theme}"]`)).toBeChecked();
       if (appearance.theme !== "system") await page.screenshot({ path: `test-results/appearance-${width}-${appearance.identity}-${appearance.theme}-selector.png` });
       for (const option of await panel.locator("label").all()) {
         const bounds = await option.boundingBox();
@@ -100,6 +102,7 @@ for (const width of [390, 768, 1024, 1366, 1920]) {
       await page.locator(".product-heading-actions").getByRole("button", { name: "Nuevo producto", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveCSS("opacity", "1");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (appearance.theme !== "system") await page.screenshot({ path: `test-results/appearance-${width}-${appearance.identity}-${appearance.theme}-modal.png` });
       await page.keyboard.press("Escape");
