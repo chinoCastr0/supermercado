@@ -15,7 +15,7 @@ export function SalesHistory({ date }: { date: string }) {
     <div className="page-heading"><h2>Total del día: {formatMoney(data?.total ?? "0.00")} · {data?.count ?? 0} ventas</h2><button className="button secondary" onClick={refresh}>Actualizar</button></div>
     {!data?.sales.length && <div className="state-panel"><h3>Sin ventas registradas</h3><p>No hay ventas para esta fecha.</p></div>}
     {data?.sales.map((sale) => <details className="data-card cash-sale" key={sale.id}>
-      <summary>Venta #{sale.id} · {new Date(sale.created_at).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit" })} · {sale.items.reduce((count, item) => count + item.quantity, 0)} artículos ? {formatMoney(sale.total)}{sale.name && <small>Nombre: {sale.name}</small>}<small>Cajero: {sale.cashier}</small></summary>
+      <summary>Venta #{sale.id} · {new Date(sale.created_at).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit" })} · {sale.items.reduce((count, item) => count + item.quantity, 0)} artículos ? {formatMoney(sale.total)}{sale.name && <h2>Nombre: {sale.name}</h2>}</summary>
       {sale.items.map((item, index) => <div className="cash-sale-item" key={index}><span>{item.name}<small>{item.barcode || "Producto manual"} · {item.quantity} · {formatMoney(item.price)}</small></span><strong>{formatMoney(item.subtotal)}</strong></div>)}
       <p>Pago: {formatMoney(sale.paid)} · Vuelto: {formatMoney(sale.change)}</p>
     </details>)}

@@ -61,7 +61,6 @@ class AuthContext:
         """Indica si el rol del usuario en la organización activa otorga el permiso."""
         return permission in self.effective_permissions
 
-
 def _forbidden(code: str, message: str) -> HTTPException:
     """403 con un código estable para que el frontend distinga el motivo."""
     return HTTPException(
