@@ -64,12 +64,12 @@ test("formulario abierto conserva datos y nodo al cambiar atributos visuales", a
   await page.locator(".product-heading-actions").getByRole("button", { name: "Nuevo producto", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const field = dialog.getByPlaceholder("Ej. Yerba mate 1 kg");
-  await field.fill("Borrador conservado");
+  await field.fill("Borrador guardado");
   const node = await field.elementHandle();
   // El modal bloquea la configuración: verificamos el mismo contrato de atributos sin saltar el foco.
   for (const appearance of appearances) {
     await setAppearance(page, appearance);
-    await expect(field).toHaveValue("Borrador conservado");
+    await expect(field).toHaveValue("Borrador guardado");
     expect(await node.evaluate(el => el.isConnected)).toBe(true);
     await expect(dialog).toBeVisible();
   }
